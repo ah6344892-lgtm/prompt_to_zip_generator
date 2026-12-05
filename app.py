@@ -3,13 +3,75 @@ import streamlit as st
 import prompt_to_zip as core
 
 st.set_page_config(
-    page_title="Shorts ZIP Generator",
+    page_title="HamzixTech — Shorts ZIP Generator",
     page_icon="⚽",
     layout="wide",
+    menu_items={
+        "Get help": None,
+        "Report a bug": None,
+        "About": "HamzixTech Shorts ZIP Generator",
+    },
 )
 
-st.title("⚽ Shorts ZIP Generator")
-st.caption("Master Prompt پیسٹ کریں، سائز منتخب کریں، اور کسی بھی تعداد کی تصاویر والی ZIP ڈاؤن لوڈ کریں۔")
+st.markdown(
+    """
+    <style>
+        /* Streamlit کا ڈیفالٹ Header, Toolbar, Fork بٹن اور Footer چھپانے کے لیے */
+        #MainMenu {visibility: hidden;}
+        footer {visibility: hidden;}
+        header[data-testid="stHeader"] {
+            background: transparent;
+            height: 0px;
+        }
+        [data-testid="stToolbar"],
+        [data-testid="stStatusWidget"],
+        [data-testid="stDecoration"],
+        .stDeployButton,
+        ._profileContainer_gzau3_53,
+        ._viewerBadge_nim44_23 {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
+        /* صاف اور منظم پراجیکٹ پیج لُک */
+        .block-container {
+            padding-top: 1.5rem;
+            padding-bottom: 2rem;
+            max-width: 1120px;
+        }
+        .brand-banner {
+            background: linear-gradient(135deg, #0b1f3a 0%, #133b6e 100%);
+            color: #ffffff;
+            padding: 18px 22px;
+            border-radius: 12px;
+            margin-bottom: 18px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .brand-banner h1 {
+            color: #ffffff !important;
+            font-size: 1.65rem !important;
+            margin: 0 0 4px 0 !important;
+            padding: 0 !important;
+        }
+        .brand-banner p {
+            color: #d6e4f0 !important;
+            margin: 0 !important;
+            font-size: 0.95rem !important;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="brand-banner">
+        <h1>⚽ HamzixTech — Shorts ZIP Generator</h1>
+        <p>Master Prompt پیسٹ کریں، سائز منتخب کریں، اور تیار شدہ تصاویر کی ZIP ڈاؤن لوڈ کریں۔</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 default_prompt = ""
 prompt_file = core.BASE_FOLDER / "prompt.txt"
@@ -20,7 +82,7 @@ if prompt_file.exists():
         default_prompt = ""
 
 with st.sidebar:
-    st.header("Image Size Options")
+    st.markdown("### ⚙️ Pack Settings")
     size_option = st.selectbox(
         "Image Size Select کریں:",
         options=list(core.SIZE_PRESETS.keys()),
@@ -33,14 +95,14 @@ with st.sidebar:
         help="Smart Cover Crop فریم بھرتا ہے؛ Contain / Pad پوری تصویر بغیر کٹنگ کے فٹ کرتا ہے۔",
     )
     st.divider()
-    st.write(f"**Chrome TLS (`curl_cffi`):** {'Active' if core.HAS_CFFI else 'Standard TLS'}")
-    st.write(f"**Face Check (`cv2`):** {'Active' if core.HAS_CV2 else 'Disabled'}")
+    st.caption(f"TLS Mode: {'Chrome TLS' if core.HAS_CFFI else 'Standard'}")
+    st.caption(f"Face Check: {'Enabled' if core.HAS_CV2 else 'Disabled'}")
 
 prompt_text = st.text_area(
     "Master Prompt یہاں پیسٹ کریں:",
     value=default_prompt,
     height=260,
-    placeholder="Paste your prompt with any number of players...",
+    placeholder="Paste your prompt here...",
 )
 
 if "last_result" not in st.session_state:
@@ -64,7 +126,10 @@ if result is not None:
     )
 
     if result.get("adjustments"):
-        st.info("پرامپٹ اسٹائل خودکار طور پر ایڈجسٹ کیا گیا:\n- " + "\n- ".join(result["adjustments"]))
+        st.info(
+            "پرامپٹ اسٹائل خودکار طور پر ایڈجسٹ کیا گیا:\n- "
+            + "\n- ".join(result["adjustments"])
+        )
 
     st.download_button(
         label=f"⬇️ Download {result['zip_name']}",
@@ -75,7 +140,10 @@ if result is not None:
     )
 
     if result["warnings"]:
-        st.warning("ان فائلوں کو ضرورت پڑنے پر خود چیک کر لیں:\n- " + "\n- ".join(result["warnings"]))
+        st.warning(
+            "ان فائلوں کو ضرورت پڑنے پر خود چیک کر لیں:\n- "
+            + "\n- ".join(result["warnings"])
+        )
 
     with st.expander("Process Logs", expanded=False):
         for item in result["logs"]:
