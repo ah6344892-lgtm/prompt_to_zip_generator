@@ -8,7 +8,7 @@ from io import BytesIO
 from pathlib import Path
 
 import requests
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -43,7 +43,7 @@ BASE_FOLDER = Path(__file__).resolve().parent
 MANUAL_DIR = BASE_FOLDER / "manual_images"
 DEFAULT_OUTPUT_DIR = Path(tempfile.gettempdir()) / "shorts_ready_zips"
 
-WIKI_USER_AGENT = "HamzixTechShortsBot/4.1 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+WIKI_USER_AGENT = "HamzixTechShortsBot/4.2 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
 
 SIZE_PRESETS: dict[str, tuple[int, int] | None] = {
     "Original (No Resize)": None,
@@ -190,7 +190,6 @@ def _looks_like_person_name(candidate: str) -> bool:
 def parse_master_prompt(prompt_text: str) -> dict:
     adjustments: list[str] = []
 
-    # 1. ZIP name extraction or smart fallback
     zip_match = re.search(r"`([^`]+\.zip)`|(\S+\.zip)", prompt_text, re.IGNORECASE)
     if zip_match:
         zip_name = (zip_match.group(1) or zip_match.group(2)).strip()
@@ -199,7 +198,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
         zip_name = f"{side_guess}_Football_Pack.zip"
         adjustments.append(f"ZIP name not explicitly found; auto-set to `{zip_name}`.")
 
-    # 2. Side / prefix detection
     has_right = bool(re.search(r"\brght(?:\.png|\s*\()|\bright\s+side\b|\bblue\s+side\b|\bright_", prompt_text, re.I))
     has_left = bool(re.search(r"\blft(?:\.png|\s*\()|\bleft\s+side\b|\bred\s+side\b|\bleft_", prompt_text, re.I))
     if has_right and not has_left:
@@ -210,7 +208,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
         prefix, side_label = ("rght", "Right") if zip_name.lower().startswith("right") else ("lft", "Left")
         adjustments.append(f"Side prefix inferred as `{prefix}` ({side_label}).")
 
-    # 3. Logo query extraction or smart fallback
     logo_match = re.search(r"`(?:lft|rght)\.png`\s*[—\-:]+\s*(.+)", prompt_text, re.I)
     if logo_match:
         raw_logo = re.sub(r"\.\s*$", "", logo_match.group(1).strip())
@@ -223,7 +220,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
             logo_query = f"{side_label} football team logo"
         adjustments.append(f"Logo description adjusted to search query: `{logo_query}`.")
 
-    # 4. Players extraction (supports multiple styles: numbered lines, "portrait of X", comma/slash separated)
     players: list[str] = []
     seen_low: set[str] = set()
 
@@ -253,7 +249,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
         if re.match(r"^[\-\*•]?\s*\d+[\.\)]\s+", clean_line):
             add_player(clean_line)
 
-    # اگر لائنوں سے 6 سے کم نام ملے تو کومے یا کالون کے بعد والے ناموں سے پورا کریں
     if len(players) < 6:
         after_colon = prompt_text.split(":", 1)[1] if ":" in prompt_text else prompt_text
         for chunk in re.split(r"[,\n;/|]+", after_colon):
@@ -299,10 +294,88 @@ def apply_size_option(
             canvas.paste(fitted, (offset_x, offset_y))
         return canvas
 
-    # Default: Smart Cover Crop (slightly higher top bias for portraits)
     src = img.convert("RGB")
     centering = (0.5, 0.25) if not is_logo else (0.5, 0.5)
     return ImageOps.fit(src, (tw, th), method=Image.Resampling.LANCZOS, centering=centering)
+
+
+def enhance_single_image_hd(img: Image.Image, is_logo: bool = False, upscale_small: bool = True) -> Image.Image:
+    """تصویر کو صاف، تیز (HD Sharpness)، متوازن Contrast اور کم شور (Denoise) بناتا ہے"""
+    has_alpha = is_logo and ("A" in img.mode)
+    alpha_channel = img.split()[-1] if has_alpha else None
+    rgb_img = img.convert("RGB")
+
+    # 1. اگر تصویر چھوٹی ہو (مثلاً < 1000px) تو 2x Lanczos Upscale کریں
+    if upscale_small and max(rgb_img.size) < 1000:
+        new_size = (rgb_img.width * 2, rgb_img.height * 2)
+        rgb_img = rgb_img.resize(new_size, resample=Image.Resampling.LANCZOS)
+        if alpha_channel is not None:
+            alpha_channel = alpha_channel.resize(new_size, resample=Image.Resampling.LANCZOS)
+
+    # 2. ہلکا Noise Reduction (اگر OpenCV دستیاب ہو)
+    if HAS_CV2:
+        try:
+            arr = np.array(rgb_img)
+            # Edge-preserving bilateral filter تاکہ چہرے کی تفصیل برقرار رہے اور گرین کم ہو
+            arr = cv2.bilateralFilter(arr, d=5, sigmaColor=35, sigmaSpace=35)
+            rgb_img = Image.fromarray(arr)
+        except Exception:
+            pass
+
+    # 3. Auto-contrast (ہلکا، قدرتی روشنی اور شیڈو بیلنس)
+    rgb_img = ImageOps.autocontrast(rgb_img, cutoff=1)
+
+    # 4. Contrast، Color اور Sharpness کو HD انداز میں بہتر کریں
+    rgb_img = ImageEnhance.Contrast(rgb_img).enhance(1.10 if not is_logo else 1.14)
+    rgb_img = ImageEnhance.Color(rgb_img).enhance(1.08)
+    rgb_img = rgb_img.filter(ImageFilter.UnsharpMask(radius=1.4, percent=135, threshold=3))
+    rgb_img = ImageEnhance.Sharpness(rgb_img).enhance(1.22)
+
+    if has_alpha and alpha_channel is not None:
+        rgba = rgb_img.convert("RGBA")
+        rgba.putalpha(alpha_channel)
+        return rgba
+
+    return rgb_img
+
+
+def enhance_generated_pack(result: dict, upscale_small: bool = True) -> dict:
+    """پہلے سے ڈاؤن لوڈ شدہ previews پر کلک کرنے پر تمام تصاویر کو HD enhance کر کے نئی ZIP بناتا ہے"""
+    enhanced_previews: list[tuple[str, bytes]] = []
+    zip_buf = BytesIO()
+
+    with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for fname, raw_bytes in result.get("previews", []):
+            is_logo = fname.lower().endswith(".png")
+            with Image.open(BytesIO(raw_bytes)) as orig_img:
+                hd_img = enhance_single_image_hd(orig_img, is_logo=is_logo, upscale_small=upscale_small)
+                out_buf = BytesIO()
+                if is_logo:
+                    if hd_img.mode not in ("RGB", "RGBA"):
+                        hd_img = hd_img.convert("RGBA")
+                    hd_img.save(out_buf, format="PNG", optimize=False)
+                else:
+                    if hd_img.mode != "RGB":
+                        hd_img = hd_img.convert("RGB")
+                    hd_img.save(out_buf, format="JPEG", quality=95, optimize=False)
+
+                final_bytes = out_buf.getvalue()
+                zf.writestr(fname, final_bytes)
+                enhanced_previews.append((fname, final_bytes))
+
+    orig_zip_name = result.get("zip_name", "Output_Pack.zip")
+    hd_zip_name = (
+        orig_zip_name if orig_zip_name.lower().endswith("_hd.zip")
+        else re.sub(r"\.zip$", "_HD.zip", orig_zip_name, flags=re.IGNORECASE)
+    )
+
+    updated = dict(result)
+    updated["zip_name"] = hd_zip_name
+    updated["zip_bytes"] = zip_buf.getvalue()
+    updated["previews"] = enhanced_previews
+    updated["is_enhanced"] = True
+    updated["logs"] = list(result.get("logs", [])) + ["Applied HD Image Enhancement (Upscale + Denoise + Clarity + Sharpness)"]
+    return updated
 
 
 def search_wikipedia_summary_image(title_guess: str) -> list[tuple[float, str, str]]:
@@ -555,6 +628,7 @@ def build_zip_bytes(
         "warnings": warnings,
         "previews": previews,
         "adjustments": parsed["adjustments"],
+        "is_enhanced": False,
     }
 
 
