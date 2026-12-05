@@ -43,7 +43,7 @@ BASE_FOLDER = Path(__file__).resolve().parent
 MANUAL_DIR = BASE_FOLDER / "manual_images"
 DEFAULT_OUTPUT_DIR = Path(tempfile.gettempdir()) / "shorts_ready_zips"
 
-WIKI_USER_AGENT = "HamzixTechShortsBot/4.1 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+WIKI_USER_AGENT = "HamzixTechShortsBot/4.4 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
 
 SIZE_PRESETS: dict[str, tuple[int, int] | None] = {
     "Original (No Resize)": None,
@@ -94,12 +94,14 @@ NON_PLAYER_PHRASES = (
     "watermark",
     "ai-generated",
     "europe all-stars",
+    "south america all-stars",
     "all-stars",
     "stars",
     "left side",
     "right side",
     "red side",
     "blue side",
+    "authentic front-facing",
 )
 
 
@@ -122,7 +124,7 @@ def create_shared_session() -> requests.Session:
         allowed_methods=("GET",),
         raise_on_status=False,
     )
-    adapter = TLSAdapter(max_retries=retry, pool_connections=8, pool_maxsize=8)
+    adapter = TLSAdapter(max_retries=retry, pool_connections=10, pool_maxsize=10)
     session.mount("https://", adapter)
     session.mount("http://", adapter)
     session.headers.update(
@@ -174,7 +176,7 @@ def _clean_player_name(raw: str) -> str:
 
 
 def _looks_like_person_name(candidate: str) -> bool:
-    if not candidate or len(candidate) < 3 or len(candidate) > 45:
+    if not candidate or len(candidate) < 3 or len(candidate) > 50:
         return False
     low = candidate.lower()
     if any(p in low for p in NON_PLAYER_PHRASES):
@@ -182,7 +184,7 @@ def _looks_like_person_name(candidate: str) -> bool:
     if re.search(r"\.(png|jpg|jpeg|webp|zip)\b", low):
         return False
     words = candidate.split()
-    if not (1 <= len(words) <= 4):
+    if not (1 <= len(words) <= 5):
         return False
     return True
 
@@ -190,7 +192,6 @@ def _looks_like_person_name(candidate: str) -> bool:
 def parse_master_prompt(prompt_text: str) -> dict:
     adjustments: list[str] = []
 
-    # 1. ZIP name extraction or smart fallback
     zip_match = re.search(r"`([^`]+\.zip)`|(\S+\.zip)", prompt_text, re.IGNORECASE)
     if zip_match:
         zip_name = (zip_match.group(1) or zip_match.group(2)).strip()
@@ -199,7 +200,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
         zip_name = f"{side_guess}_Football_Pack.zip"
         adjustments.append(f"ZIP name not explicitly found; auto-set to `{zip_name}`.")
 
-    # 2. Side / prefix detection
     has_right = bool(re.search(r"\brght(?:\.png|\s*\()|\bright\s+side\b|\bblue\s+side\b|\bright_", prompt_text, re.I))
     has_left = bool(re.search(r"\blft(?:\.png|\s*\()|\bleft\s+side\b|\bred\s+side\b|\bleft_", prompt_text, re.I))
     if has_right and not has_left:
@@ -210,20 +210,22 @@ def parse_master_prompt(prompt_text: str) -> dict:
         prefix, side_label = ("rght", "Right") if zip_name.lower().startswith("right") else ("lft", "Left")
         adjustments.append(f"Side prefix inferred as `{prefix}` ({side_label}).")
 
-    # 3. Logo query extraction or smart fallback
     logo_match = re.search(r"`(?:lft|rght)\.png`\s*[—\-:]+\s*(.+)", prompt_text, re.I)
     if logo_match:
         raw_logo = re.sub(r"\.\s*$", "", logo_match.group(1).strip())
         logo_query = re.split(r"\s+on\s+a\s+", raw_logo, maxsplit=1, flags=re.IGNORECASE)[0].strip()
     else:
-        topic_match = re.search(r"(?:for the|for)\s+([A-Za-z0-9\s\-]+?)\s+(?:football|soccer|comparison|pack)", prompt_text, re.I)
+        topic_match = re.search(
+            r"(?:for the|for)\s+([A-Za-z0-9\s\-]+?)\s+(?:football|soccer|comparison|pack)",
+            prompt_text,
+            re.I,
+        )
         if topic_match:
             logo_query = f"{topic_match.group(1).strip()} football logo"
         else:
             logo_query = f"{side_label} football team logo"
         adjustments.append(f"Logo description adjusted to search query: `{logo_query}`.")
 
-    # 4. Players extraction (supports multiple styles: numbered lines, "portrait of X", comma/slash separated)
     players: list[str] = []
     seen_low: set[str] = set()
 
@@ -231,10 +233,11 @@ def parse_master_prompt(prompt_text: str) -> dict:
         cleaned = _clean_player_name(raw_name)
         if _looks_like_person_name(cleaned):
             k = cleaned.lower()
-            if k not in seen_low and len(players) < 6:
+            if k not in seen_low:
                 seen_low.add(k)
                 players.append(cleaned)
 
+    # پہلے explicit numbered / bulleted / filename lines پڑھیں (جتنی بھی ہوں، کوئی 6 کی حد نہیں)
     for line in prompt_text.splitlines():
         clean_line = line.strip()
         if not clean_line:
@@ -253,23 +256,21 @@ def parse_master_prompt(prompt_text: str) -> dict:
         if re.match(r"^[\-\*•]?\s*\d+[\.\)]\s+", clean_line):
             add_player(clean_line)
 
-    # اگر لائنوں سے 6 سے کم نام ملے تو کومے یا کالون کے بعد والے ناموں سے پورا کریں
-    if len(players) < 6:
+    # اگر کوئی explicit list نہ ملی تو کومے/سیمی کولن/نئی لائن سے نام نکالیں
+    if not players:
         after_colon = prompt_text.split(":", 1)[1] if ":" in prompt_text else prompt_text
         for chunk in re.split(r"[,\n;/|]+", after_colon):
-            if len(players) >= 6:
-                break
             add_player(chunk)
-
-    if len(players) < 6:
-        adjustments.append(f"Extracted {len(players)}/6 player names from flexible prompt style.")
+        if players:
+            adjustments.append(f"Extracted {len(players)} player names from flexible prompt style.")
 
     return {
         "zip_name": zip_name,
         "prefix": prefix,
         "side_label": side_label,
         "logo_query": logo_query,
-        "players": players[:6],
+        "players": players,
+        "total_expected": 1 + len(players),
         "adjustments": adjustments,
     }
 
@@ -299,7 +300,6 @@ def apply_size_option(
             canvas.paste(fitted, (offset_x, offset_y))
         return canvas
 
-    # Default: Smart Cover Crop (slightly higher top bias for portraits)
     src = img.convert("RGB")
     centering = (0.5, 0.25) if not is_logo else (0.5, 0.5)
     return ImageOps.fit(src, (tw, th), method=Image.Resampling.LANCZOS, centering=centering)
@@ -375,7 +375,7 @@ def search_wikipedia_pageimages(query: str, is_logo: bool = False) -> list[tuple
                 continue
 
             score = bonus - (idx_rank * 4.0)
-            if is_logo and any(k in low_title for k in ("uefa", "europe", "football", "logo", "emblem")):
+            if is_logo and any(k in low_title for k in ("conmebol", "uefa", "america", "football", "logo", "emblem")):
                 score += 20.0
             ranked.append((score, src, f"WikiPage:{title} ({key})"))
 
@@ -448,6 +448,8 @@ def gather_logo_candidates(logo_query: str):
     candidates = search_wikipedia_pageimages(logo_query, is_logo=True)
     if candidates:
         return candidates
+    if "conmebol" in logo_query.lower() or "south america" in logo_query.lower():
+        return search_wikipedia_summary_image("CONMEBOL")
     return search_wikipedia_summary_image("UEFA European Championship")
 
 
@@ -458,7 +460,11 @@ def build_zip_bytes(
 ):
     parsed = parse_master_prompt(prompt_text)
     prefix = parsed["prefix"]
-    logs: list[str] = [f"Size Option: {size_option} ({fit_mode})"]
+    total_expected = parsed["total_expected"]
+    logs: list[str] = [
+        f"Detected {len(parsed['players'])} players -> Total expected files: {total_expected}",
+        f"Size Option: {size_option} ({fit_mode})",
+    ]
     logs.extend(f"Adjusted: {adj}" for adj in parsed["adjustments"])
     warnings: list[str] = []
     previews: list[tuple[str, bytes]] = []
@@ -499,7 +505,7 @@ def build_zip_bytes(
             warnings.append(f"{prefix}.png (Logo)")
             logs.append(f"Could not download {prefix}.png")
 
-        # 2. Players
+        # 2. All Players (dynamic count)
         for idx, player in enumerate(parsed["players"], start=1):
             out_file = temp_dir / f"{prefix} ({idx}).jpg"
             manual_player = check_manual_override(f"{prefix} ({idx})")
@@ -551,6 +557,7 @@ def build_zip_bytes(
         "zip_name": parsed["zip_name"],
         "zip_bytes": zip_buf.getvalue(),
         "file_count": len(previews),
+        "total_expected": total_expected,
         "logs": logs,
         "warnings": warnings,
         "previews": previews,
@@ -583,7 +590,7 @@ def main():
     result = build_zip_bytes(prompt_text)
     out_zip = DEFAULT_OUTPUT_DIR / result["zip_name"]
     out_zip.write_bytes(result["zip_bytes"])
-    print(f"[DONE] Saved {out_zip} ({result['file_count']}/7 files)")
+    print(f"[DONE] Saved {out_zip} ({result['file_count']}/{result['total_expected']} files)")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ st.set_page_config(
 )
 
 st.title("⚽ Shorts ZIP Generator")
-st.caption("Master Prompt پیسٹ کریں، سائز منتخب کریں، اور ZIP فائل ڈاؤن لوڈ کریں۔")
+st.caption("Master Prompt پیسٹ کریں، سائز منتخب کریں، اور کسی بھی تعداد کی تصاویر والی ZIP ڈاؤن لوڈ کریں۔")
 
 default_prompt = ""
 prompt_file = core.BASE_FOLDER / "prompt.txt"
@@ -20,7 +20,7 @@ if prompt_file.exists():
         default_prompt = ""
 
 with st.sidebar:
-    st.header("Image Size & Options")
+    st.header("Image Size Options")
     size_option = st.selectbox(
         "Image Size Select کریں:",
         options=list(core.SIZE_PRESETS.keys()),
@@ -37,10 +37,10 @@ with st.sidebar:
     st.write(f"**Face Check (`cv2`):** {'Active' if core.HAS_CV2 else 'Disabled'}")
 
 prompt_text = st.text_area(
-    "Master Prompt یہاں پیسٹ کریں (کسی بھی اسٹائل میں لکھا ہو تو خود ایڈجسٹ کرنے کی کوشش ہوگی):",
+    "Master Prompt یہاں پیسٹ کریں:",
     value=default_prompt,
-    height=250,
-    placeholder="Paste your prompt in any format...",
+    height=260,
+    placeholder="Paste your prompt with any number of players...",
 )
 
 if "last_result" not in st.session_state:
@@ -59,7 +59,9 @@ if st.button("Generate ZIP", type="primary"):
 
 result = st.session_state.last_result
 if result is not None:
-    st.success(f"ZIP تیار ہے: `{result['zip_name']}` ({result['file_count']}/7 فائلیں)")
+    st.success(
+        f"ZIP تیار ہے: `{result['zip_name']}` ({result['file_count']}/{result['total_expected']} فائلیں)"
+    )
 
     if result.get("adjustments"):
         st.info("پرامپٹ اسٹائل خودکار طور پر ایڈجسٹ کیا گیا:\n- " + "\n- ".join(result["adjustments"]))
