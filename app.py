@@ -164,7 +164,7 @@ def _format_bytes_size(size_bytes: int) -> str:
 
 
 # ==============================================================================
-# 3. NEXT-GEN GLASSMORPHISM STYLESHEET
+# 3. MODERN GLASS INPUTS, SELECTS & STUDIO STYLESHEET
 # ==============================================================================
 def inject_glass_css(theme_name: str, blur_px: int):
     t = THEMES.get(theme_name, THEMES["Obsidian Glass"])
@@ -221,6 +221,159 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 max-width: 1200px;
             }}
 
+            /* Field & Select Labels */
+            .stSelectbox label,
+            .stSlider label,
+            .stTextArea label {{
+                font-size: 0.72rem !important;
+                font-weight: 700 !important;
+                letter-spacing: 0.07em !important;
+                text-transform: uppercase !important;
+                color: #cbd5e1 !important;
+                margin-bottom: 6px !important;
+            }}
+
+            /* Modern Glass Select Box Control */
+            div[data-baseweb="select"] > div {{
+                background: linear-gradient(
+                    135deg,
+                    rgba(255, 255, 255, 0.085) 0%,
+                    rgba(255, 255, 255, 0.04) 100%
+                ) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                border-radius: 16px !important;
+                min-height: 46px !important;
+                color: #f8fafc !important;
+                box-shadow:
+                    0 8px 24px rgba(0, 0, 0, 0.28),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.24) !important;
+                backdrop-filter: blur(20px) saturate(165%) !important;
+                transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease !important;
+            }}
+
+            div[data-baseweb="select"] > div:hover {{
+                border-color: rgba(255, 255, 255, 0.34) !important;
+                box-shadow:
+                    0 10px 28px rgba(0, 0, 0, 0.36),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+            }}
+
+            div[data-baseweb="select"] span {{
+                color: #f8fafc !important;
+                font-weight: 500 !important;
+                font-size: 0.90rem !important;
+            }}
+
+            div[data-baseweb="select"] svg {{
+                fill: #cbd5e1 !important;
+                transition: transform 0.2s ease;
+            }}
+
+            /* Modern Glass Dropdown Menu Popover */
+            div[data-baseweb="popover"] > div,
+            div[data-baseweb="menu"],
+            ul[role="listbox"] {{
+                background: rgba(11, 16, 30, 0.94) !important;
+                border: 1px solid rgba(255, 255, 255, 0.18) !important;
+                border-radius: 18px !important;
+                box-shadow:
+                    0 22px 50px rgba(0, 0, 0, 0.65),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+                backdrop-filter: blur(28px) saturate(180%) !important;
+                padding: 6px !important;
+            }}
+
+            li[role="option"] {{
+                border-radius: 12px !important;
+                color: #e2e8f0 !important;
+                font-size: 0.88rem !important;
+                margin: 2px 0 !important;
+                padding: 9px 12px !important;
+                transition: background 0.15s ease, color 0.15s ease !important;
+            }}
+
+            li[role="option"]:hover,
+            li[role="option"][aria-selected="true"] {{
+                background: linear-gradient(135deg, {t["accent_1"]}33, {t["accent_2"]}33) !important;
+                color: #ffffff !important;
+                font-weight: 600 !important;
+            }}
+
+            /* Modern Glass Select Slider */
+            div[data-testid="stSlider"] div[data-baseweb="slider"] > div:first-child {{
+                background: rgba(255, 255, 255, 0.14) !important;
+                height: 6px !important;
+                border-radius: 999px !important;
+            }}
+
+            div[data-testid="stSlider"] div[role="slider"] {{
+                background: linear-gradient(135deg, {t["accent_1"]}, {t["accent_2"]}) !important;
+                border: 2px solid #ffffff !important;
+                width: 18px !important;
+                height: 18px !important;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
+            }}
+
+            div[data-testid="stSlider"] [data-testid="stTickBarMin"],
+            div[data-testid="stSlider"] [data-testid="stTickBarMax"],
+            div[data-testid="stSlider"] div[data-testid="stThumbValue"] {{
+                color: #cbd5e1 !important;
+                font-family: 'JetBrains Mono', monospace !important;
+                font-size: 0.74rem !important;
+            }}
+
+            /* Modern Glass Prompt Input Box */
+            .input-shell-bar {{
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                background: rgba(255, 255, 255, 0.055);
+                border: 1px solid rgba(255, 255, 255, 0.14);
+                border-bottom: none;
+                border-radius: 20px 20px 0 0;
+                padding: 9px 16px;
+                font-size: 0.74rem;
+                color: #94a3b8;
+                backdrop-filter: blur(18px);
+            }}
+
+            .input-shell-title {{
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #e2e8f0;
+            }}
+
+            .input-shell-meta {{
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.72rem;
+                color: {t["accent_1"]};
+            }}
+
+            .stTextArea textarea {{
+                background: rgba(5, 8, 17, 0.74) !important;
+                color: #f8fafc !important;
+                border: 1px solid rgba(255, 255, 255, 0.15) !important;
+                border-radius: 0 0 20px 20px !important;
+                font-size: 0.92rem !important;
+                line-height: 1.64 !important;
+                padding: 16px 18px !important;
+                box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.45) !important;
+                transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+            }}
+
+            .stTextArea textarea:focus {{
+                border-color: {t["accent_1"]} !important;
+                box-shadow:
+                    0 0 0 3px rgba(56, 189, 248, 0.20),
+                    inset 0 2px 14px rgba(0, 0, 0, 0.45) !important;
+            }}
+
+            .stTextArea textarea::placeholder {{
+                color: #64748b !important;
+            }}
+
+            /* Floating Dynamic Island */
             .island-wrap {{
                 display: flex;
                 justify-content: center;
@@ -365,11 +518,11 @@ def inject_glass_css(theme_name: str, blur_px: int):
             }}
 
             .roster-box {{
-                background: rgba(6, 10, 20, 0.56);
-                border: 1px solid rgba(255, 255, 255, 0.13);
+                background: rgba(6, 10, 20, 0.58);
+                border: 1px solid rgba(255, 255, 255, 0.14);
                 border-radius: 20px;
                 padding: 16px 18px;
-                min-height: 265px;
+                min-height: 302px;
                 box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.35);
             }}
 
@@ -408,32 +561,8 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 color: var(--ink-muted);
                 font-size: 0.84rem;
                 line-height: 1.55;
-                padding-top: 24px;
+                padding-top: 38px;
                 text-align: center;
-            }}
-
-            div[data-baseweb="select"] > div {{
-                background: rgba(255, 255, 255, 0.065) !important;
-                border: 1px solid rgba(255, 255, 255, 0.16) !important;
-                border-radius: 16px !important;
-                color: #f8fafc !important;
-                backdrop-filter: blur(18px);
-            }}
-
-            .stTextArea textarea {{
-                background: rgba(5, 8, 17, 0.70) !important;
-                color: #f8fafc !important;
-                border: 1px solid rgba(255, 255, 255, 0.15) !important;
-                border-radius: 20px !important;
-                font-size: 0.92rem !important;
-                line-height: 1.62 !important;
-                padding: 16px 18px !important;
-                box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.42);
-            }}
-
-            .stTextArea textarea:focus {{
-                border-color: var(--accent-1) !important;
-                box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22), inset 0 2px 12px rgba(0, 0, 0, 0.42) !important;
             }}
 
             .stButton > button[kind="primary"],
@@ -573,7 +702,7 @@ st.markdown(
 )
 
 # ==============================================================================
-# 5. WORKSPACE & LIVE ROSTER
+# 5. WORKSPACE, MODERN INPUTS & LIVE ROSTER
 # ==============================================================================
 st.markdown('<div class="glass-card">', unsafe_allow_html=True)
 st.markdown('<div class="glass-eyebrow">01 • Studio Controls & Prompt Workspace</div>', unsafe_allow_html=True)
@@ -596,10 +725,22 @@ st.write("")
 left_pane, right_pane = st.columns([1.65, 1.0], gap="large")
 
 with left_pane:
+    current_txt = st.session_state.prompt_input
+    char_count = len(current_txt)
+    line_count = len(current_txt.splitlines()) if current_txt else 0
+    st.markdown(
+        f"""
+        <div class="input-shell-bar">
+            <span class="input-shell-title">✦ Prompt Workspace</span>
+            <span class="input-shell-meta">{line_count} lines • {char_count} chars</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     prompt_text = st.text_area(
         "Prompt Workspace",
         key="prompt_input",
-        height=275,
+        height=265,
         label_visibility="collapsed",
         placeholder="Paste your prompt here (starts empty) — or click 'Load Demo File' below...",
     )
@@ -627,7 +768,7 @@ with right_pane:
                 <div style="font-size:0.76rem; color:#94a3b8; margin-bottom:10px;">
                     Archive: <strong style="color:#f8fafc;">{live_parsed["zip_name"]}</strong> • Side: <strong style="color:#f8fafc;">{live_parsed["side_label"]}</strong>
                 </div>
-                <div style="max-height:195px; overflow-y:auto; padding-right:4px;">
+                <div style="max-height:225px; overflow-y:auto; padding-right:4px;">
                     {"".join(roster_rows)}
                 </div>
             </div>
