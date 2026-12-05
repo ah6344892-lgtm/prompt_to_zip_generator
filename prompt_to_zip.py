@@ -8,7 +8,7 @@ from io import BytesIO
 from pathlib import Path
 
 import requests
-from PIL import Image
+from PIL import Image, ImageOps
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -43,7 +43,17 @@ BASE_FOLDER = Path(__file__).resolve().parent
 MANUAL_DIR = BASE_FOLDER / "manual_images"
 DEFAULT_OUTPUT_DIR = Path(tempfile.gettempdir()) / "shorts_ready_zips"
 
-WIKI_USER_AGENT = "HamzixTechShortsBot/4.0 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+WIKI_USER_AGENT = "HamzixTechShortsBot/4.1 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+
+SIZE_PRESETS: dict[str, tuple[int, int] | None] = {
+    "Original (No Resize)": None,
+    "1080x1080 (1:1 Square)": (1080, 1080),
+    "1024x1024 (1:1 Square)": (1024, 1024),
+    "1200x1200 (1:1 Square)": (1200, 1200),
+    "800x800 (1:1 Square)": (800, 800),
+    "1080x1350 (4:5 Portrait)": (1080, 1350),
+    "1080x1920 (9:16 Vertical)": (1080, 1920),
+}
 
 BAD_KEYWORDS = (
     "collage",
@@ -59,6 +69,37 @@ BAD_KEYWORDS = (
     "jersey",
     "signature",
     "autograph",
+)
+
+NON_PLAYER_PHRASES = (
+    "official",
+    "emblem",
+    "logo",
+    "crest",
+    "football",
+    "soccer",
+    "comparison",
+    "pack",
+    "real front-facing",
+    "close-up",
+    "bust portrait",
+    "portrait",
+    "downloadable",
+    "archive",
+    "working directory",
+    "double-check",
+    "confirm",
+    "identity",
+    "duplicate",
+    "watermark",
+    "ai-generated",
+    "europe all-stars",
+    "all-stars",
+    "stars",
+    "left side",
+    "right side",
+    "red side",
+    "blue side",
 )
 
 
@@ -123,47 +164,145 @@ def safe_get(url: str, params: dict | None = None, timeout: int = 12):
     return None
 
 
-def parse_master_prompt(prompt_text: str):
-    zip_match = re.search(r"`([^`]+\.zip)`", prompt_text, re.IGNORECASE)
-    zip_name = zip_match.group(1) if zip_match else "Output_Pack.zip"
+def _clean_player_name(raw: str) -> str:
+    name = re.sub(r"\([^)]*\)", " ", raw)
+    name = re.sub(r"`[^`]*`", " ", name)
+    name = re.sub(r"^[\-\*•\d\.\)\s]+", "", name)
+    name = re.split(r"\s+—\s+|\s+\-\s+|\s+:\s+|\s+vs\.?\s+", name, maxsplit=1)[0]
+    name = re.sub(r"\s+", " ", name).strip(" .,:;")
+    return name
 
-    if "lft.png" in prompt_text or zip_name.lower().startswith("left"):
-        prefix = "lft"
-        side_label = "Left"
+
+def _looks_like_person_name(candidate: str) -> bool:
+    if not candidate or len(candidate) < 3 or len(candidate) > 45:
+        return False
+    low = candidate.lower()
+    if any(p in low for p in NON_PLAYER_PHRASES):
+        return False
+    if re.search(r"\.(png|jpg|jpeg|webp|zip)\b", low):
+        return False
+    words = candidate.split()
+    if not (1 <= len(words) <= 4):
+        return False
+    return True
+
+
+def parse_master_prompt(prompt_text: str) -> dict:
+    adjustments: list[str] = []
+
+    # 1. ZIP name extraction or smart fallback
+    zip_match = re.search(r"`([^`]+\.zip)`|(\S+\.zip)", prompt_text, re.IGNORECASE)
+    if zip_match:
+        zip_name = (zip_match.group(1) or zip_match.group(2)).strip()
     else:
-        prefix = "rght"
-        side_label = "Right"
+        side_guess = "Right" if re.search(r"\bright\b|\bblue\b|\brght\b", prompt_text, re.I) else "Left"
+        zip_name = f"{side_guess}_Football_Pack.zip"
+        adjustments.append(f"ZIP name not explicitly found; auto-set to `{zip_name}`.")
 
-    players = []
-    for line in prompt_text.splitlines():
-        clean_line = line.strip()
-        m1 = re.search(r"portrait of\s+(.+?)\.\s*$", clean_line, re.IGNORECASE)
-        if m1:
-            players.append(m1.group(1).strip())
-            continue
+    # 2. Side / prefix detection
+    has_right = bool(re.search(r"\brght(?:\.png|\s*\()|\bright\s+side\b|\bblue\s+side\b|\bright_", prompt_text, re.I))
+    has_left = bool(re.search(r"\blft(?:\.png|\s*\()|\bleft\s+side\b|\bred\s+side\b|\bleft_", prompt_text, re.I))
+    if has_right and not has_left:
+        prefix, side_label = "rght", "Right"
+    elif has_left:
+        prefix, side_label = "lft", "Left"
+    else:
+        prefix, side_label = ("rght", "Right") if zip_name.lower().startswith("right") else ("lft", "Left")
+        adjustments.append(f"Side prefix inferred as `{prefix}` ({side_label}).")
 
-        m2 = re.search(
-            r"`(?:lft|rght)\s*\(\d+\)\.jpg`\s*[—\-]+\s*([^\(\n]+)",
-            clean_line,
-            re.IGNORECASE,
-        )
-        if m2:
-            players.append(m2.group(1).strip())
-
-    logo_match = re.search(r"`(?:lft|rght)\.png`\s*[—\-]+\s*(.+)", prompt_text)
+    # 3. Logo query extraction or smart fallback
+    logo_match = re.search(r"`(?:lft|rght)\.png`\s*[—\-:]+\s*(.+)", prompt_text, re.I)
     if logo_match:
         raw_logo = re.sub(r"\.\s*$", "", logo_match.group(1).strip())
-        logo_query = re.split(r"\s+on\s+a\s+", raw_logo, maxsplit=1, flags=re.IGNORECASE)[0]
+        logo_query = re.split(r"\s+on\s+a\s+", raw_logo, maxsplit=1, flags=re.IGNORECASE)[0].strip()
     else:
-        logo_query = f"{side_label} football crest logo"
+        topic_match = re.search(r"(?:for the|for)\s+([A-Za-z0-9\s\-]+?)\s+(?:football|soccer|comparison|pack)", prompt_text, re.I)
+        if topic_match:
+            logo_query = f"{topic_match.group(1).strip()} football logo"
+        else:
+            logo_query = f"{side_label} football team logo"
+        adjustments.append(f"Logo description adjusted to search query: `{logo_query}`.")
+
+    # 4. Players extraction (supports multiple styles: numbered lines, "portrait of X", comma/slash separated)
+    players: list[str] = []
+    seen_low: set[str] = set()
+
+    def add_player(raw_name: str):
+        cleaned = _clean_player_name(raw_name)
+        if _looks_like_person_name(cleaned):
+            k = cleaned.lower()
+            if k not in seen_low and len(players) < 6:
+                seen_low.add(k)
+                players.append(cleaned)
+
+    for line in prompt_text.splitlines():
+        clean_line = line.strip()
+        if not clean_line:
+            continue
+
+        m1 = re.search(r"portrait of\s+([^\.\n]+)", clean_line, re.IGNORECASE)
+        if m1:
+            add_player(m1.group(1))
+            continue
+
+        m2 = re.search(r"`(?:lft|rght)\s*\(\d+\)\.jpg`\s*[—\-:]+\s*([^\n]+)", clean_line, re.IGNORECASE)
+        if m2:
+            add_player(m2.group(1))
+            continue
+
+        if re.match(r"^[\-\*•]?\s*\d+[\.\)]\s+", clean_line):
+            add_player(clean_line)
+
+    # اگر لائنوں سے 6 سے کم نام ملے تو کومے یا کالون کے بعد والے ناموں سے پورا کریں
+    if len(players) < 6:
+        after_colon = prompt_text.split(":", 1)[1] if ":" in prompt_text else prompt_text
+        for chunk in re.split(r"[,\n;/|]+", after_colon):
+            if len(players) >= 6:
+                break
+            add_player(chunk)
+
+    if len(players) < 6:
+        adjustments.append(f"Extracted {len(players)}/6 player names from flexible prompt style.")
 
     return {
         "zip_name": zip_name,
         "prefix": prefix,
         "side_label": side_label,
-        "logo_query": logo_query.strip(),
+        "logo_query": logo_query,
         "players": players[:6],
+        "adjustments": adjustments,
     }
+
+
+def apply_size_option(
+    img: Image.Image,
+    size_option: str,
+    fit_mode: str = "Smart Cover Crop",
+    is_logo: bool = False,
+) -> Image.Image:
+    target_size = SIZE_PRESETS.get(size_option)
+    if not target_size:
+        return img
+
+    tw, th = target_size
+    if fit_mode == "Contain / Pad":
+        bg_color = (255, 255, 255, 0) if (is_logo and "RGBA" in img.mode) else (255, 255, 255)
+        mode = "RGBA" if (is_logo and "RGBA" in img.mode) else "RGB"
+        src = img.convert(mode)
+        fitted = ImageOps.contain(src, (tw, th), method=Image.Resampling.LANCZOS)
+        canvas = Image.new(mode, (tw, th), bg_color)
+        offset_x = (tw - fitted.width) // 2
+        offset_y = (th - fitted.height) // 2
+        if mode == "RGBA":
+            canvas.paste(fitted, (offset_x, offset_y), fitted)
+        else:
+            canvas.paste(fitted, (offset_x, offset_y))
+        return canvas
+
+    # Default: Smart Cover Crop (slightly higher top bias for portraits)
+    src = img.convert("RGB")
+    centering = (0.5, 0.25) if not is_logo else (0.5, 0.5)
+    return ImageOps.fit(src, (tw, th), method=Image.Resampling.LANCZOS, centering=centering)
 
 
 def search_wikipedia_summary_image(title_guess: str) -> list[tuple[float, str, str]]:
@@ -312,11 +451,15 @@ def gather_logo_candidates(logo_query: str):
     return search_wikipedia_summary_image("UEFA European Championship")
 
 
-def build_zip_bytes(prompt_text: str):
-    """کلاؤڈ اور لوکل دونوں کے لیے in-memory ZIP bytes اور logs واپس کرتا ہے"""
+def build_zip_bytes(
+    prompt_text: str,
+    size_option: str = "Original (No Resize)",
+    fit_mode: str = "Smart Cover Crop",
+):
     parsed = parse_master_prompt(prompt_text)
     prefix = parsed["prefix"]
-    logs: list[str] = []
+    logs: list[str] = [f"Size Option: {size_option} ({fit_mode})"]
+    logs.extend(f"Adjusted: {adj}" for adj in parsed["adjustments"])
     warnings: list[str] = []
     previews: list[tuple[str, bytes]] = []
 
@@ -334,7 +477,8 @@ def build_zip_bytes(prompt_text: str):
 
         if manual_logo:
             with Image.open(manual_logo) as m_img:
-                save_as_png(m_img, logo_file)
+                sized_logo = apply_size_option(m_img, size_option, fit_mode=fit_mode, is_logo=True)
+                save_as_png(sized_logo, logo_file)
             generated.append(logo_file)
             logo_saved = True
             logs.append(f"Saved {logo_file.name} (manual_images)")
@@ -342,7 +486,8 @@ def build_zip_bytes(prompt_text: str):
             for _, logo_url, title in gather_logo_candidates(parsed["logo_query"]):
                 try:
                     logo_img = download_image(logo_url)
-                    save_as_png(logo_img, logo_file)
+                    sized_logo = apply_size_option(logo_img, size_option, fit_mode=fit_mode, is_logo=True)
+                    save_as_png(sized_logo, logo_file)
                     generated.append(logo_file)
                     logo_saved = True
                     logs.append(f"Saved {logo_file.name} ({title})")
@@ -354,14 +499,15 @@ def build_zip_bytes(prompt_text: str):
             warnings.append(f"{prefix}.png (Logo)")
             logs.append(f"Could not download {prefix}.png")
 
-        # 2. 6 Players
+        # 2. Players
         for idx, player in enumerate(parsed["players"], start=1):
             out_file = temp_dir / f"{prefix} ({idx}).jpg"
             manual_player = check_manual_override(f"{prefix} ({idx})")
 
             if manual_player:
                 with Image.open(manual_player) as p_img:
-                    save_as_jpg(p_img, out_file)
+                    sized_p = apply_size_option(p_img, size_option, fit_mode=fit_mode, is_logo=False)
+                    save_as_jpg(sized_p, out_file)
                 generated.append(out_file)
                 logs.append(f"Saved {out_file.name} - {player} (manual_images)")
                 continue
@@ -376,7 +522,8 @@ def build_zip_bytes(prompt_text: str):
                     if fallback_img is None:
                         fallback_img = (img, title)
                     if has_detected_face(img):
-                        save_as_jpg(img, out_file)
+                        sized_img = apply_size_option(img, size_option, fit_mode=fit_mode, is_logo=False)
+                        save_as_jpg(sized_img, out_file)
                         generated.append(out_file)
                         saved_player = True
                         logs.append(f"Saved {out_file.name} - {player} ({title})")
@@ -386,7 +533,8 @@ def build_zip_bytes(prompt_text: str):
 
             if not saved_player and fallback_img is not None:
                 img, title = fallback_img
-                save_as_jpg(img, out_file)
+                sized_img = apply_size_option(img, size_option, fit_mode=fit_mode, is_logo=False)
+                save_as_jpg(sized_img, out_file)
                 generated.append(out_file)
                 warnings.append(f"{prefix} ({idx}).jpg - {player} (fallback without face box)")
                 logs.append(f"Saved fallback {out_file.name} - {player} ({title})")
@@ -406,6 +554,7 @@ def build_zip_bytes(prompt_text: str):
         "logs": logs,
         "warnings": warnings,
         "previews": previews,
+        "adjustments": parsed["adjustments"],
     }
 
 

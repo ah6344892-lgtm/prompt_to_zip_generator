@@ -9,7 +9,7 @@ st.set_page_config(
 )
 
 st.title("⚽ Shorts ZIP Generator")
-st.caption("Master Prompt پیسٹ کریں، تصاویر کا پریویو دیکھیں، اور ZIP فائل ڈاؤن لوڈ کریں۔")
+st.caption("Master Prompt پیسٹ کریں، سائز منتخب کریں، اور ZIP فائل ڈاؤن لوڈ کریں۔")
 
 default_prompt = ""
 prompt_file = core.BASE_FOLDER / "prompt.txt"
@@ -20,21 +20,27 @@ if prompt_file.exists():
         default_prompt = ""
 
 with st.sidebar:
-    st.header("Runtime Info")
+    st.header("Image Size & Options")
+    size_option = st.selectbox(
+        "Image Size Select کریں:",
+        options=list(core.SIZE_PRESETS.keys()),
+        index=0,
+    )
+    fit_mode = st.selectbox(
+        "Resize Fit Mode:",
+        options=["Smart Cover Crop", "Contain / Pad"],
+        index=0,
+        help="Smart Cover Crop فریم بھرتا ہے؛ Contain / Pad پوری تصویر بغیر کٹنگ کے فٹ کرتا ہے۔",
+    )
+    st.divider()
     st.write(f"**Chrome TLS (`curl_cffi`):** {'Active' if core.HAS_CFFI else 'Standard TLS'}")
     st.write(f"**Face Check (`cv2`):** {'Active' if core.HAS_CV2 else 'Disabled'}")
-    st.markdown(
-        "### استعمال کا طریقہ\n"
-        "1. نیچے Left یا Right سائیڈ کا Master Prompt پیسٹ کریں۔\n"
-        "2. **Generate ZIP** بٹن دبائیں۔\n"
-        "3. پریویو چیک کریں اور **Download ZIP** بٹن سے فائل ڈاؤن لوڈ کریں۔"
-    )
 
 prompt_text = st.text_area(
-    "Master Prompt یہاں پیسٹ کریں:",
+    "Master Prompt یہاں پیسٹ کریں (کسی بھی اسٹائل میں لکھا ہو تو خود ایڈجسٹ کرنے کی کوشش ہوگی):",
     value=default_prompt,
-    height=260,
-    placeholder="Paste your Master Prompt here...",
+    height=250,
+    placeholder="Paste your prompt in any format...",
 )
 
 if "last_result" not in st.session_state:
@@ -42,14 +48,21 @@ if "last_result" not in st.session_state:
 
 if st.button("Generate ZIP", type="primary"):
     if not prompt_text.strip():
-        st.error("براہِ مہربانی پہلے Master Prompt پیسٹ کریں۔")
+        st.error("براہِ مہربانی پہلے پرامپٹ پیسٹ کریں۔")
     else:
-        with st.spinner("تصاویر تلاش اور ZIP تیار کی جا رہی ہے..."):
-            st.session_state.last_result = core.build_zip_bytes(prompt_text)
+        with st.spinner("تصاویر تلاش، سائز ایڈجسٹ اور ZIP تیار کی جا رہی ہے..."):
+            st.session_state.last_result = core.build_zip_bytes(
+                prompt_text,
+                size_option=size_option,
+                fit_mode=fit_mode,
+            )
 
 result = st.session_state.last_result
 if result is not None:
     st.success(f"ZIP تیار ہے: `{result['zip_name']}` ({result['file_count']}/7 فائلیں)")
+
+    if result.get("adjustments"):
+        st.info("پرامپٹ اسٹائل خودکار طور پر ایڈجسٹ کیا گیا:\n- " + "\n- ".join(result["adjustments"]))
 
     st.download_button(
         label=f"⬇️ Download {result['zip_name']}",
