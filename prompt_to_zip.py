@@ -1,3 +1,5 @@
+from collections.abc import Callable
+import hashlib
 import re
 import ssl
 import tempfile
@@ -6,6 +8,7 @@ import urllib.parse
 import zipfile
 from io import BytesIO
 from pathlib import Path
+from typing import Any
 
 import requests
 from PIL import Image, ImageOps
@@ -43,7 +46,7 @@ BASE_FOLDER = Path(__file__).resolve().parent
 MANUAL_DIR = BASE_FOLDER / "manual_images"
 DEFAULT_OUTPUT_DIR = Path(tempfile.gettempdir()) / "shorts_ready_zips"
 
-WIKI_USER_AGENT = "HamzixTechShortsBot/4.4 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+WIKI_USER_AGENT = "HamzixTechShortsBot/4.5 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
 
 SIZE_PRESETS: dict[str, tuple[int, int] | None] = {
     "Original (No Resize)": None,
@@ -237,7 +240,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
                 seen_low.add(k)
                 players.append(cleaned)
 
-    # پہلے explicit numbered / bulleted / filename lines پڑھیں (جتنی بھی ہوں، کوئی 6 کی حد نہیں)
     for line in prompt_text.splitlines():
         clean_line = line.strip()
         if not clean_line:
@@ -256,7 +258,6 @@ def parse_master_prompt(prompt_text: str) -> dict:
         if re.match(r"^[\-\*•]?\s*\d+[\.\)]\s+", clean_line):
             add_player(clean_line)
 
-    # اگر کوئی explicit list نہ ملی تو کومے/سیمی کولن/نئی لائن سے نام نکالیں
     if not players:
         after_colon = prompt_text.split(":", 1)[1] if ":" in prompt_text else prompt_text
         for chunk in re.split(r"[,\n;/|]+", after_colon):
@@ -338,7 +339,7 @@ def search_wikipedia_pageimages(query: str, is_logo: bool = False) -> list[tuple
         "action": "query",
         "generator": "search",
         "gsrsearch": query,
-        "gsrlimit": 4,
+        "gsrlimit": 5,
         "prop": "pageimages",
         "piprop": "thumbnail|original",
         "pithumbsize": 900,
@@ -399,12 +400,20 @@ def has_detected_face(pil_img: Image.Image) -> bool:
         return True
 
 
+def _compute_image_fingerprint(img: Image.Image) -> str:
+    """Normalized perceptual-style hash to prevent duplicate images across assets."""
+    small = img.convert("RGB").resize((16, 16), Image.Resampling.BILINEAR)
+    return hashlib.sha256(small.tobytes()).hexdigest()
+
+
 def download_image(url: str) -> Image.Image:
     resp = safe_get(url, timeout=15)
     if resp is None:
         raise RuntimeError(f"Failed to fetch image URL: {url}")
     img = Image.open(BytesIO(resp.content))
     img.load()
+    if img.width < 140 or img.height < 140:
+        raise RuntimeError(f"Image resolution too low ({img.width}x{img.height})")
     return img
 
 
@@ -457,7 +466,8 @@ def build_zip_bytes(
     prompt_text: str,
     size_option: str = "Original (No Resize)",
     fit_mode: str = "Smart Cover Crop",
-):
+    progress_callback: Callable[[float, str], None] | None = None,
+) -> dict[str, Any]:
     parsed = parse_master_prompt(prompt_text)
     prefix = parsed["prefix"]
     total_expected = parsed["total_expected"]
@@ -468,14 +478,23 @@ def build_zip_bytes(
     logs.extend(f"Adjusted: {adj}" for adj in parsed["adjustments"])
     warnings: list[str] = []
     previews: list[tuple[str, bytes]] = []
+    asset_records: list[dict[str, Any]] = []
+    seen_hashes: set[str] = set()
+
+    def _notify(step_idx: int, label: str):
+        if progress_callback is not None and total_expected > 0:
+            ratio = min(max(step_idx / total_expected, 0.0), 0.98)
+            progress_callback(ratio, label)
 
     zip_buf = BytesIO()
+    current_step = 0
 
     with tempfile.TemporaryDirectory() as tmp_str:
         temp_dir = Path(tmp_str)
         generated: list[Path] = []
 
         # 1. Logo
+        _notify(current_step, f"Searching emblem for {parsed['logo_query']}...")
         logs.append(f"Logo Search: {parsed['logo_query']}")
         logo_file = temp_dir / f"{prefix}.png"
         manual_logo = check_manual_override(prefix)
@@ -485,17 +504,42 @@ def build_zip_bytes(
             with Image.open(manual_logo) as m_img:
                 sized_logo = apply_size_option(m_img, size_option, fit_mode=fit_mode, is_logo=True)
                 save_as_png(sized_logo, logo_file)
+                seen_hashes.add(_compute_image_fingerprint(sized_logo))
             generated.append(logo_file)
             logo_saved = True
+            asset_records.append(
+                {
+                    "filename": logo_file.name,
+                    "subject": parsed["logo_query"],
+                    "role": "Emblem",
+                    "source": "manual_images",
+                    "status": "Verified",
+                    "dimensions": f"{sized_logo.width}x{sized_logo.height}",
+                }
+            )
             logs.append(f"Saved {logo_file.name} (manual_images)")
         else:
             for _, logo_url, title in gather_logo_candidates(parsed["logo_query"]):
                 try:
                     logo_img = download_image(logo_url)
                     sized_logo = apply_size_option(logo_img, size_option, fit_mode=fit_mode, is_logo=True)
+                    fp = _compute_image_fingerprint(sized_logo)
+                    if fp in seen_hashes:
+                        continue
                     save_as_png(sized_logo, logo_file)
+                    seen_hashes.add(fp)
                     generated.append(logo_file)
                     logo_saved = True
+                    asset_records.append(
+                        {
+                            "filename": logo_file.name,
+                            "subject": parsed["logo_query"],
+                            "role": "Emblem",
+                            "source": title,
+                            "status": "Verified",
+                            "dimensions": f"{sized_logo.width}x{sized_logo.height}",
+                        }
+                    )
                     logs.append(f"Saved {logo_file.name} ({title})")
                     break
                 except Exception:
@@ -503,10 +547,24 @@ def build_zip_bytes(
 
         if not logo_saved:
             warnings.append(f"{prefix}.png (Logo)")
+            asset_records.append(
+                {
+                    "filename": logo_file.name,
+                    "subject": parsed["logo_query"],
+                    "role": "Emblem",
+                    "source": "None",
+                    "status": "Missing",
+                    "dimensions": "-",
+                }
+            )
             logs.append(f"Could not download {prefix}.png")
+
+        current_step += 1
+        _notify(current_step, f"Completed emblem ({prefix}.png)")
 
         # 2. All Players (dynamic count)
         for idx, player in enumerate(parsed["players"], start=1):
+            _notify(current_step, f"Sourcing portrait {idx}/{len(parsed['players'])}: {player}")
             out_file = temp_dir / f"{prefix} ({idx}).jpg"
             manual_player = check_manual_override(f"{prefix} ({idx})")
 
@@ -514,44 +572,96 @@ def build_zip_bytes(
                 with Image.open(manual_player) as p_img:
                     sized_p = apply_size_option(p_img, size_option, fit_mode=fit_mode, is_logo=False)
                     save_as_jpg(sized_p, out_file)
+                    seen_hashes.add(_compute_image_fingerprint(sized_p))
                 generated.append(out_file)
+                asset_records.append(
+                    {
+                        "filename": out_file.name,
+                        "subject": player,
+                        "role": "Player Portrait",
+                        "source": "manual_images",
+                        "status": "Verified",
+                        "dimensions": f"{sized_p.width}x{sized_p.height}",
+                    }
+                )
                 logs.append(f"Saved {out_file.name} - {player} (manual_images)")
+                current_step += 1
                 continue
 
             candidates = gather_player_candidates(player)
             saved_player = False
-            fallback_img = None
+            fallback_candidate = None
 
             for _, img_url, title in candidates:
                 try:
                     img = download_image(img_url)
-                    if fallback_img is None:
-                        fallback_img = (img, title)
+                    sized_img = apply_size_option(img, size_option, fit_mode=fit_mode, is_logo=False)
+                    fp = _compute_image_fingerprint(sized_img)
+                    if fp in seen_hashes:
+                        continue
+                    if fallback_candidate is None:
+                        fallback_candidate = (sized_img, fp, title)
                     if has_detected_face(img):
-                        sized_img = apply_size_option(img, size_option, fit_mode=fit_mode, is_logo=False)
                         save_as_jpg(sized_img, out_file)
+                        seen_hashes.add(fp)
                         generated.append(out_file)
                         saved_player = True
+                        asset_records.append(
+                            {
+                                "filename": out_file.name,
+                                "subject": player,
+                                "role": "Player Portrait",
+                                "source": title,
+                                "status": "Face Verified",
+                                "dimensions": f"{sized_img.width}x{sized_img.height}",
+                            }
+                        )
                         logs.append(f"Saved {out_file.name} - {player} ({title})")
                         break
                 except Exception:
                     continue
 
-            if not saved_player and fallback_img is not None:
-                img, title = fallback_img
-                sized_img = apply_size_option(img, size_option, fit_mode=fit_mode, is_logo=False)
+            if not saved_player and fallback_candidate is not None:
+                sized_img, fp, title = fallback_candidate
                 save_as_jpg(sized_img, out_file)
+                seen_hashes.add(fp)
                 generated.append(out_file)
+                asset_records.append(
+                    {
+                        "filename": out_file.name,
+                        "subject": player,
+                        "role": "Player Portrait",
+                        "source": title,
+                        "status": "Fallback",
+                        "dimensions": f"{sized_img.width}x{sized_img.height}",
+                    }
+                )
                 warnings.append(f"{prefix} ({idx}).jpg - {player} (fallback without face box)")
                 logs.append(f"Saved fallback {out_file.name} - {player} ({title})")
             elif not saved_player:
+                asset_records.append(
+                    {
+                        "filename": out_file.name,
+                        "subject": player,
+                        "role": "Player Portrait",
+                        "source": "None",
+                        "status": "Missing",
+                        "dimensions": "-",
+                    }
+                )
                 warnings.append(f"{prefix} ({idx}).jpg - {player} (missing)")
                 logs.append(f"No image found for {player}")
 
+            current_step += 1
+
+        _notify(total_expected, "Compressing ZIP archive...")
         with zipfile.ZipFile(zip_buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for file_path in generated:
                 zf.write(file_path, arcname=file_path.name)
                 previews.append((file_path.name, file_path.read_bytes()))
+
+    if progress_callback is not None:
+        progress_callback(1.0, "Completed")
 
     return {
         "zip_name": parsed["zip_name"],
@@ -561,6 +671,7 @@ def build_zip_bytes(
         "logs": logs,
         "warnings": warnings,
         "previews": previews,
+        "assets": asset_records,
         "adjustments": parsed["adjustments"],
     }
 
@@ -570,7 +681,7 @@ def main():
     if txt_file.exists():
         prompt_text = txt_file.read_text(encoding="utf-8").strip()
     else:
-        print("Master Prompt پیسٹ کریں اور آخر میں نئی لائن میں END لکھیں:")
+        print("Paste Master Prompt and type END on a new line:")
         lines = []
         while True:
             try:
@@ -583,14 +694,27 @@ def main():
         prompt_text = "\n".join(lines).strip()
 
     if not prompt_text:
-        print("[ERROR] Prompt خالی ہے۔")
+        print("[ERROR] Prompt is empty.")
         return
 
+    print("=" * 64)
+    print("  HAMZIXTECH ASSET PIPELINE • CLI RUNNER")
+    print("=" * 64)
     DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    result = build_zip_bytes(prompt_text)
+    result = build_zip_bytes(
+        prompt_text,
+        progress_callback=lambda p, msg: print(f"  [{int(p * 100):3d}%] {msg}"),
+    )
     out_zip = DEFAULT_OUTPUT_DIR / result["zip_name"]
     out_zip.write_bytes(result["zip_bytes"])
-    print(f"[DONE] Saved {out_zip} ({result['file_count']}/{result['total_expected']} files)")
+    print("-" * 64)
+    print(f"[DONE] Saved: {out_zip}")
+    print(f"[FILES] {result['file_count']} / {result['total_expected']} bundled")
+    if result["warnings"]:
+        print(f"[WARNINGS] {len(result['warnings'])} item(s) need review:")
+        for w in result["warnings"]:
+            print(f"  - {w}")
+    print("=" * 64)
 
 
 if __name__ == "__main__":

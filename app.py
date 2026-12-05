@@ -38,9 +38,9 @@ QUICK_6_PLAYER_TEMPLATE = """Generate `Left_Europe_Clash.zip` with `lft.png` (Of
 THEMES: dict[str, dict[str, str]] = {
     "Obsidian Glass": {
         "bg_a": "rgba(56, 189, 248, 0.22)",
-        "bg_b": "rgba(129, 140, 248, 0.24)",
-        "bg_c": "rgba(45, 212, 191, 0.11)",
-        "base_top": "#040711",
+        "bg_b": "rgba(99, 102, 241, 0.24)",
+        "bg_c": "rgba(45, 212, 191, 0.12)",
+        "base_top": "#03060f",
         "base_bot": "#070c1a",
         "accent_1": "#38bdf8",
         "accent_2": "#6366f1",
@@ -49,25 +49,36 @@ THEMES: dict[str, dict[str, str]] = {
     },
     "Cyber Aurora": {
         "bg_a": "rgba(16, 185, 129, 0.22)",
-        "bg_b": "rgba(168, 85, 247, 0.22)",
+        "bg_b": "rgba(168, 85, 247, 0.24)",
         "bg_c": "rgba(59, 130, 246, 0.14)",
-        "base_top": "#040a09",
-        "base_bot": "#070917",
+        "base_top": "#030908",
+        "base_bot": "#060916",
         "accent_1": "#34d399",
         "accent_2": "#a855f7",
         "chip_bg": "rgba(52, 211, 153, 0.14)",
         "chip_text": "#a7f3d0",
     },
     "Royal Midnight": {
-        "bg_a": "rgba(244, 63, 94, 0.18)",
+        "bg_a": "rgba(244, 63, 94, 0.20)",
         "bg_b": "rgba(99, 102, 241, 0.24)",
-        "bg_c": "rgba(251, 191, 36, 0.09)",
-        "base_top": "#080611",
-        "base_bot": "#0c0818",
+        "bg_c": "rgba(251, 191, 36, 0.10)",
+        "base_top": "#080510",
+        "base_bot": "#0c0819",
         "accent_1": "#fb7185",
         "accent_2": "#6366f1",
         "chip_bg": "rgba(251, 113, 133, 0.14)",
         "chip_text": "#fecdd3",
+    },
+    "Titanium Frost": {
+        "bg_a": "rgba(148, 163, 184, 0.20)",
+        "bg_b": "rgba(56, 189, 248, 0.18)",
+        "bg_c": "rgba(226, 232, 240, 0.08)",
+        "base_top": "#06080d",
+        "base_bot": "#0b0f17",
+        "accent_1": "#e2e8f0",
+        "accent_2": "#38bdf8",
+        "chip_bg": "rgba(226, 232, 240, 0.12)",
+        "chip_text": "#f1f5f9",
     },
 }
 
@@ -76,14 +87,14 @@ THEMES: dict[str, dict[str, str]] = {
 # 2. PAGE CONFIG & SESSION STATE
 # ==============================================================================
 st.set_page_config(
-    page_title="Glass Studio • AI Asset Engine",
+    page_title="Glass Studio Pro • AI Asset Engine",
     page_icon="✦",
     layout="wide",
     initial_sidebar_state="collapsed",
     menu_items={
         "Get help": None,
         "Report a bug": None,
-        "About": "Glass Studio • AI Asset Engine",
+        "About": "Glass Studio Pro • AI Asset Engine",
     },
 )
 
@@ -99,6 +110,10 @@ if "blur_px" not in st.session_state:
     st.session_state.blur_px = 32
 if "focused_asset" not in st.session_state:
     st.session_state.focused_asset = None
+if "gallery_cols" not in st.session_state:
+    st.session_state.gallery_cols = 4
+if "status_filter" not in st.session_state:
+    st.session_state.status_filter = "All Assets"
 
 
 def get_demo_prompt_from_file() -> tuple[str, str]:
@@ -122,7 +137,7 @@ def _load_demo_file_cb():
 
 def _load_6p_template_cb():
     st.session_state.prompt_input = QUICK_6_PLAYER_TEMPLATE
-    st.session_state.demo_notice = "Loaded 6-player quick clash template"
+    st.session_state.demo_notice = "Loaded 6-player quick clash preset"
     st.session_state.focused_asset = None
 
 
@@ -137,24 +152,30 @@ def _inspect_image_meta(img_bytes: bytes) -> str:
         with Image.open(BytesIO(img_bytes)) as im:
             w, h = im.size
             kb = len(img_bytes) / 1024.0
-            return f"{w}×{h} • {kb:.1f} KB"
+            return f"{w}×{h}px • {kb:.1f} KB"
     except Exception:
         return f"{len(img_bytes) / 1024.0:.1f} KB"
 
 
+def _format_bytes_size(size_bytes: int) -> str:
+    if size_bytes >= 1024 * 1024:
+        return f"{size_bytes / (1024 * 1024):.2f} MB"
+    return f"{size_bytes / 1024.0:.1f} KB"
+
+
 # ==============================================================================
-# 3. DYNAMIC GLASS STYLESHEET
+# 3. NEXT-GEN GLASSMORPHISM STYLESHEET
 # ==============================================================================
 def inject_glass_css(theme_name: str, blur_px: int):
     t = THEMES.get(theme_name, THEMES["Obsidian Glass"])
     st.markdown(
         f"""
         <style>
-            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
             :root {{
                 --glass-blur: {blur_px}px;
-                --glass-border: rgba(255, 255, 255, 0.16);
+                --glass-border: rgba(255, 255, 255, 0.15);
                 --glass-rim: rgba(255, 255, 255, 0.34);
                 --ink-main: #f8fafc;
                 --ink-muted: #94a3b8;
@@ -167,7 +188,6 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 -webkit-font-smoothing: antialiased;
             }}
 
-            /* Hide Streamlit Chrome */
             #MainMenu,
             footer,
             [data-testid="stToolbar"],
@@ -186,42 +206,40 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 height: 0px !important;
             }}
 
-            /* Layered Ambient Glass Backdrop */
             .stApp {{
                 background:
-                    radial-gradient(760px circle at 14% 10%, {t["bg_a"]}, transparent 60%),
-                    radial-gradient(720px circle at 86% 14%, {t["bg_b"]}, transparent 62%),
-                    radial-gradient(820px circle at 50% 95%, {t["bg_c"]}, transparent 65%),
+                    radial-gradient(820px circle at 12% 8%, {t["bg_a"]}, transparent 60%),
+                    radial-gradient(780px circle at 88% 12%, {t["bg_b"]}, transparent 62%),
+                    radial-gradient(860px circle at 50% 96%, {t["bg_c"]}, transparent 65%),
                     linear-gradient(180deg, {t["base_top"]} 0%, {t["base_bot"]} 100%);
                 color: var(--ink-main);
             }}
 
             .block-container {{
-                padding-top: 1.35rem;
-                padding-bottom: 4rem;
-                max-width: 1160px;
+                padding-top: 1.3rem;
+                padding-bottom: 4.5rem;
+                max-width: 1200px;
             }}
 
-            /* Dynamic Island Pill */
             .island-wrap {{
                 display: flex;
                 justify-content: center;
-                margin-bottom: 18px;
+                margin-bottom: 16px;
             }}
 
             .dynamic-island {{
                 display: inline-flex;
                 align-items: center;
-                gap: 10px;
+                gap: 11px;
                 padding: 8px 20px;
                 border-radius: 999px;
                 background: rgba(255, 255, 255, 0.065);
                 border: 1px solid rgba(255, 255, 255, 0.20);
                 box-shadow:
-                    0 14px 36px rgba(0, 0, 0, 0.5),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.32);
-                backdrop-filter: blur(var(--glass-blur)) saturate(175%);
-                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(175%);
+                    0 14px 36px rgba(0, 0, 0, 0.52),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+                backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
             }}
 
             .pulse-dot {{
@@ -235,7 +253,6 @@ def inject_glass_css(theme_name: str, blur_px: int):
             .island-brand {{
                 font-size: 0.80rem;
                 font-weight: 700;
-                letter-spacing: 0.01em;
                 color: #f8fafc;
             }}
 
@@ -249,36 +266,82 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 border-radius: 999px;
             }}
 
-            /* Hero Header */
             .hero-wrap {{
                 text-align: center;
-                padding: 2px 12px 24px 12px;
+                padding: 0 12px 18px 12px;
             }}
 
             .hero-title {{
-                font-size: 2.5rem !important;
+                font-size: 2.55rem !important;
                 font-weight: 800 !important;
                 letter-spacing: -0.04em;
                 line-height: 1.08;
-                margin: 0 0 10px 0 !important;
+                margin: 0 0 8px 0 !important;
                 background: linear-gradient(180deg, #ffffff 10%, #cbd5e1 100%);
                 -webkit-background-clip: text;
                 -webkit-text-fill-color: transparent;
             }}
 
             .hero-subtitle {{
-                font-size: 1.02rem;
+                font-size: 0.98rem;
                 color: var(--ink-muted);
                 max-width: 650px;
                 margin: 0 auto;
                 line-height: 1.55;
             }}
 
-            /* Liquid Glass Cards */
+            .stepper-wrap {{
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 22px;
+                flex-wrap: wrap;
+            }}
+
+            .step-pill {{
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 6px 14px;
+                border-radius: 999px;
+                font-size: 0.76rem;
+                font-weight: 600;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                background: rgba(255, 255, 255, 0.04);
+                color: var(--ink-muted);
+                backdrop-filter: blur(16px);
+            }}
+
+            .step-pill.active {{
+                border-color: rgba(255, 255, 255, 0.30);
+                background: rgba(255, 255, 255, 0.10);
+                color: #ffffff;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+            }}
+
+            .step-num {{
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                font-size: 0.68rem;
+                font-weight: 700;
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+            }}
+
+            .step-arrow {{
+                color: rgba(148, 163, 184, 0.45);
+                font-size: 0.85rem;
+            }}
+
             .glass-card {{
                 background: linear-gradient(
                     150deg,
-                    rgba(255, 255, 255, 0.08) 0%,
+                    rgba(255, 255, 255, 0.082) 0%,
                     rgba(255, 255, 255, 0.025) 100%
                 );
                 border: 1px solid var(--glass-border);
@@ -286,10 +349,10 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 padding: 22px 26px;
                 margin-bottom: 20px;
                 box-shadow:
-                    0 26px 68px rgba(0, 0, 0, 0.52),
+                    0 26px 68px rgba(0, 0, 0, 0.54),
                     inset 0 1px 0 var(--glass-rim);
-                backdrop-filter: blur(var(--glass-blur)) saturate(170%);
-                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(170%);
+                backdrop-filter: blur(var(--glass-blur)) saturate(175%);
+                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(175%);
             }}
 
             .glass-eyebrow {{
@@ -301,30 +364,54 @@ def inject_glass_css(theme_name: str, blur_px: int):
                 margin-bottom: 12px;
             }}
 
-            /* Live Inspector Strip */
-            .inspector-bar {{
+            .roster-box {{
+                background: rgba(6, 10, 20, 0.56);
+                border: 1px solid rgba(255, 255, 255, 0.13);
+                border-radius: 20px;
+                padding: 16px 18px;
+                min-height: 265px;
+                box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.35);
+            }}
+
+            .roster-header {{
+                font-size: 0.75rem;
+                font-weight: 700;
+                letter-spacing: 0.07em;
+                text-transform: uppercase;
+                color: #cbd5e1;
+                margin-bottom: 10px;
                 display: flex;
-                flex-wrap: wrap;
-                gap: 10px;
-                margin-top: 12px;
-                margin-bottom: 4px;
+                justify-content: space-between;
+                align-items: center;
             }}
 
-            .inspector-chip {{
-                background: rgba(255, 255, 255, 0.055);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 999px;
-                padding: 5px 12px;
-                font-size: 0.78rem;
-                color: #e2e8f0;
-                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            .roster-item {{
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 6px 10px;
+                margin-bottom: 6px;
+                border-radius: 11px;
+                background: rgba(255, 255, 255, 0.045);
+                border: 1px solid rgba(255, 255, 255, 0.08);
+                font-size: 0.81rem;
+                color: #f1f5f9;
             }}
 
-            .inspector-chip strong {{
-                color: #ffffff;
+            .roster-file {{
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.72rem;
+                color: var(--accent-1);
             }}
 
-            /* Select & Textarea Polish */
+            .roster-empty {{
+                color: var(--ink-muted);
+                font-size: 0.84rem;
+                line-height: 1.55;
+                padding-top: 24px;
+                text-align: center;
+            }}
+
             div[data-baseweb="select"] > div {{
                 background: rgba(255, 255, 255, 0.065) !important;
                 border: 1px solid rgba(255, 255, 255, 0.16) !important;
@@ -334,65 +421,58 @@ def inject_glass_css(theme_name: str, blur_px: int):
             }}
 
             .stTextArea textarea {{
-                background: rgba(5, 8, 17, 0.68) !important;
+                background: rgba(5, 8, 17, 0.70) !important;
                 color: #f8fafc !important;
                 border: 1px solid rgba(255, 255, 255, 0.15) !important;
                 border-radius: 20px !important;
-                font-size: 0.93rem !important;
-                line-height: 1.6 !important;
+                font-size: 0.92rem !important;
+                line-height: 1.62 !important;
                 padding: 16px 18px !important;
-                box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.4);
-                transition: border-color 0.2s ease, box-shadow 0.2s ease;
+                box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.42);
             }}
 
             .stTextArea textarea:focus {{
                 border-color: var(--accent-1) !important;
-                box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.20), inset 0 2px 12px rgba(0, 0, 0, 0.4) !important;
+                box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22), inset 0 2px 12px rgba(0, 0, 0, 0.42) !important;
             }}
 
-            /* Primary Pill Button */
             .stButton > button[kind="primary"],
             .stDownloadButton > button[kind="primary"] {{
                 background: linear-gradient(135deg, {t["accent_1"]} 0%, {t["accent_2"]} 100%) !important;
                 color: #ffffff !important;
-                border: 1px solid rgba(255, 255, 255, 0.36) !important;
+                border: 1px solid rgba(255, 255, 255, 0.38) !important;
                 border-radius: 999px !important;
                 padding: 0.66rem 1.55rem !important;
                 font-weight: 700 !important;
-                letter-spacing: -0.01em;
                 box-shadow:
-                    0 14px 32px rgba(0, 0, 0, 0.38),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.48);
-                transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
+                    0 14px 32px rgba(0, 0, 0, 0.40),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.50);
+                transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
             }}
 
             .stButton > button[kind="primary"]:hover,
             .stDownloadButton > button[kind="primary"]:hover {{
                 transform: translateY(-2px);
-                box-shadow:
-                    0 18px 38px rgba(0, 0, 0, 0.48),
-                    inset 0 1px 0 rgba(255, 255, 255, 0.62);
             }}
 
-            /* Secondary Pill Buttons */
-            .stButton > button[kind="secondary"] {{
+            .stButton > button[kind="secondary"],
+            .stDownloadButton > button[kind="secondary"] {{
                 background: rgba(255, 255, 255, 0.065) !important;
                 color: #f1f5f9 !important;
                 border: 1px solid rgba(255, 255, 255, 0.18) !important;
                 border-radius: 999px !important;
-                padding: 0.66rem 1.3rem !important;
+                padding: 0.56rem 1.15rem !important;
                 font-weight: 600 !important;
+                font-size: 0.84rem !important;
                 backdrop-filter: blur(18px);
-                transition: all 0.18s ease;
             }}
 
-            .stButton > button[kind="secondary"]:hover {{
-                background: rgba(255, 255, 255, 0.13) !important;
-                border-color: rgba(255, 255, 255, 0.32) !important;
-                transform: translateY(-1px);
+            .stButton > button[kind="secondary"]:hover,
+            .stDownloadButton > button[kind="secondary"]:hover {{
+                background: rgba(255, 255, 255, 0.14) !important;
+                border-color: rgba(255, 255, 255, 0.34) !important;
             }}
 
-            /* Bento Stat Tiles */
             .bento-card {{
                 background: rgba(255, 255, 255, 0.05);
                 border: 1px solid rgba(255, 255, 255, 0.14);
@@ -410,36 +490,47 @@ def inject_glass_css(theme_name: str, blur_px: int):
             }}
 
             .bento-v {{
-                font-size: 1.15rem;
+                font-size: 1.12rem;
                 font-weight: 800;
                 color: #ffffff;
                 margin-top: 4px;
             }}
 
-            /* Asset Gallery Card */
+            .stTabs [data-baseweb="tab-list"] {{
+                gap: 8px;
+                background: rgba(255, 255, 255, 0.04);
+                padding: 6px;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                width: fit-content;
+                margin-bottom: 14px;
+            }}
+
+            .stTabs [data-baseweb="tab"] {{
+                border-radius: 999px !important;
+                padding: 6px 18px !important;
+                color: var(--ink-muted) !important;
+                font-weight: 600 !important;
+                font-size: 0.85rem !important;
+            }}
+
+            .stTabs [aria-selected="true"] {{
+                background: rgba(255, 255, 255, 0.13) !important;
+                color: #ffffff !important;
+            }}
+
             .asset-meta {{
-                font-size: 0.76rem;
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.73rem;
                 color: var(--ink-muted);
                 margin-top: 4px;
-                margin-bottom: 6px;
+                margin-bottom: 8px;
             }}
 
             [data-testid="stImage"] img {{
                 border-radius: 18px !important;
                 border: 1px solid rgba(255, 255, 255, 0.18) !important;
                 box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
-                transition: transform 0.2s ease, border-color 0.2s ease;
-            }}
-
-            [data-testid="stImage"] img:hover {{
-                transform: scale(1.02);
-                border-color: rgba(255, 255, 255, 0.36) !important;
-            }}
-
-            [data-testid="stExpander"] {{
-                background: rgba(255, 255, 255, 0.035) !important;
-                border: 1px solid rgba(255, 255, 255, 0.12) !important;
-                border-radius: 18px !important;
             }}
         </style>
         """,
@@ -450,10 +541,12 @@ def inject_glass_css(theme_name: str, blur_px: int):
 inject_glass_css(st.session_state.selected_theme, st.session_state.blur_px)
 
 # ==============================================================================
-# 4. TOP DYNAMIC ISLAND & HERO
+# 4. HEADER & STEPPER
 # ==============================================================================
 tls_tag = "Chrome TLS" if core.HAS_CFFI else "Standard TLS"
 cv_tag = "Face AI" if core.HAS_CV2 else "Vision Ready"
+has_prompt = bool(st.session_state.prompt_input.strip())
+has_result = st.session_state.last_result is not None
 
 st.markdown(
     f"""
@@ -465,105 +558,136 @@ st.markdown(
         </div>
     </div>
     <div class="hero-wrap">
-        <h1 class="hero-title">Next-Gen AI Asset Studio</h1>
-        <p class="hero-subtitle">Clean empty workspace by default, instant file-backed demo script loader, custom frame sizing, live prompt inspection, and one-click ZIP export.</p>
+        <h1 class="hero-title">AI Asset Pack Studio</h1>
+        <p class="hero-subtitle">Empty prompt workspace by default, file-backed demo loader, duplicate-safe image sourcing, live progress tracking, and one-click ZIP export.</p>
+    </div>
+    <div class="stepper-wrap">
+        <div class="step-pill active"><span class="step-num">1</span> Configure & Prompt</div>
+        <span class="step-arrow">→</span>
+        <div class="step-pill {'active' if has_prompt else ''}"><span class="step-num">2</span> Verify Roster</div>
+        <span class="step-arrow">→</span>
+        <div class="step-pill {'active' if has_result else ''}"><span class="step-num">3</span> Export & Inspect</div>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 # ==============================================================================
-# 5. MAIN STUDIO WORKSPACE CARD
+# 5. WORKSPACE & LIVE ROSTER
 # ==============================================================================
 st.markdown('<div class="glass-card">', unsafe_allow_html=True)
 st.markdown('<div class="glass-eyebrow">01 • Studio Controls & Prompt Workspace</div>', unsafe_allow_html=True)
 
-c1, c2, c3, c4 = st.columns([1.3, 1.2, 1.1, 1.0])
-with c1:
-    size_option = st.selectbox(
-        "Output Resolution",
-        options=list(core.SIZE_PRESETS.keys()),
-        index=0,
-    )
-with c2:
-    fit_mode = st.selectbox(
-        "Framing Style",
-        options=["Smart Cover Crop", "Contain / Pad"],
-        index=0,
-        help="Smart Cover Crop fills the frame with face-aware framing; Contain / Pad preserves the full image.",
-    )
-with c3:
+cfg1, cfg2, cfg3, cfg4 = st.columns([1.3, 1.15, 1.15, 1.0])
+with cfg1:
+    size_option = st.selectbox("Output Resolution", options=list(core.SIZE_PRESETS.keys()), index=0)
+with cfg2:
+    fit_mode = st.selectbox("Framing Style", options=["Smart Cover Crop", "Contain / Pad"], index=0)
+with cfg3:
     st.session_state.selected_theme = st.selectbox(
         "Glass Theme",
         options=list(THEMES.keys()),
         index=list(THEMES.keys()).index(st.session_state.selected_theme),
     )
-with c4:
-    st.session_state.blur_px = st.select_slider(
-        "Glass Blur",
-        options=[16, 24, 32, 40],
-        value=st.session_state.blur_px,
-    )
+with cfg4:
+    st.session_state.blur_px = st.select_slider("Glass Frost", options=[16, 24, 32, 40], value=st.session_state.blur_px)
 
 st.write("")
-prompt_text = st.text_area(
-    "Prompt Workspace",
-    key="prompt_input",
-    height=250,
-    label_visibility="collapsed",
-    placeholder="Paste your prompt here (workspace starts empty) — or click 'Load Demo File' to load from prompt.txt...",
-)
+left_pane, right_pane = st.columns([1.65, 1.0], gap="large")
 
-# Live Prompt Inspector (shows what will be built before running)
-if prompt_text.strip():
-    preview_parsed: dict[str, Any] = core.parse_master_prompt(prompt_text)
-    st.markdown(
-        f"""
-        <div class="inspector-bar">
-            <div class="inspector-chip">ZIP: <strong>{preview_parsed["zip_name"]}</strong></div>
-            <div class="inspector-chip">Side: <strong>{preview_parsed["side_label"]} ({preview_parsed["prefix"]})</strong></div>
-            <div class="inspector-chip">Players Detected: <strong>{len(preview_parsed["players"])}</strong></div>
-            <div class="inspector-chip">Expected Files: <strong>{preview_parsed["total_expected"]}</strong></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
+with left_pane:
+    prompt_text = st.text_area(
+        "Prompt Workspace",
+        key="prompt_input",
+        height=275,
+        label_visibility="collapsed",
+        placeholder="Paste your prompt here (starts empty) — or click 'Load Demo File' below...",
     )
+    if st.session_state.demo_notice:
+        st.caption(f"📄 {st.session_state.demo_notice}")
 
-if st.session_state.demo_notice:
-    st.caption(f"📄 {st.session_state.demo_notice}")
+with right_pane:
+    if prompt_text.strip():
+        live_parsed: dict[str, Any] = core.parse_master_prompt(prompt_text)
+        prefix = live_parsed["prefix"]
+        roster_rows = [
+            f'<div class="roster-item"><span>🛡️ {live_parsed["logo_query"][:28]}</span><span class="roster-file">{prefix}.png</span></div>'
+        ]
+        for idx, p_name in enumerate(live_parsed["players"], start=1):
+            roster_rows.append(
+                f'<div class="roster-item"><span>{idx}. {p_name}</span><span class="roster-file">{prefix} ({idx}).jpg</span></div>'
+            )
+        st.markdown(
+            f"""
+            <div class="roster-box">
+                <div class="roster-header">
+                    <span>Live Roster Blueprint</span>
+                    <span style="color:#38bdf8;">{live_parsed["total_expected"]} Files</span>
+                </div>
+                <div style="font-size:0.76rem; color:#94a3b8; margin-bottom:10px;">
+                    Archive: <strong style="color:#f8fafc;">{live_parsed["zip_name"]}</strong> • Side: <strong style="color:#f8fafc;">{live_parsed["side_label"]}</strong>
+                </div>
+                <div style="max-height:195px; overflow-y:auto; padding-right:4px;">
+                    {"".join(roster_rows)}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            """
+            <div class="roster-box">
+                <div class="roster-header">
+                    <span>Live Roster Blueprint</span>
+                    <span>0 Files</span>
+                </div>
+                <div class="roster-empty">
+                    Paste a prompt on the left or click <strong>Load Demo File</strong> to preview filenames, side prefix, and player count before generating.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 st.write("")
-b_col1, b_col2, b_col3, b_col4, _ = st.columns([1.45, 1.45, 1.35, 0.95, 1.4])
-with b_col1:
+b1, b2, b3, b4, _ = st.columns([1.45, 1.45, 1.35, 0.90, 1.3])
+with b1:
     generate_clicked = st.button("✦ Generate ZIP", type="primary", use_container_width=True)
-with b_col2:
+with b2:
     st.button("📄 Load Demo File", type="secondary", on_click=_load_demo_file_cb, use_container_width=True)
-with b_col3:
+with b3:
     st.button("⚡ 6-Player Preset", type="secondary", on_click=_load_6p_template_cb, use_container_width=True)
-with b_col4:
+with b4:
     st.button("Clear", type="secondary", on_click=_clear_workspace_cb, use_container_width=True)
 
 st.markdown("</div>", unsafe_allow_html=True)
 
 # ==============================================================================
-# 6. EXECUTION & EXPORT BUNDLE CARD
+# 6. LIVE PROGRESS & RESULTS WORKSPACE
 # ==============================================================================
 if generate_clicked:
     if not prompt_text.strip():
         st.error("Prompt workspace is empty. Paste a prompt or click Load Demo File.")
     else:
         st.session_state.focused_asset = None
-        with st.spinner("Sourcing verified assets, applying frame rules, and compiling ZIP..."):
-            st.session_state.last_result = core.build_zip_bytes(
-                prompt_text,
-                size_option=size_option,
-                fit_mode=fit_mode,
-            )
+        prog_bar = st.progress(0.0, text="Initializing asset pipeline...")
+
+        def _on_progress(pct: float, label: str):
+            prog_bar.progress(pct, text=label)
+
+        st.session_state.last_result = core.build_zip_bytes(
+            prompt_text,
+            size_option=size_option,
+            fit_mode=fit_mode,
+            progress_callback=_on_progress,
+        )
+        prog_bar.empty()
 
 result = st.session_state.last_result
 if result is not None:
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-    st.markdown('<div class="glass-eyebrow">02 • Export & Summary</div>', unsafe_allow_html=True)
+    st.markdown('<div class="glass-eyebrow">02 • Export & Verification Summary</div>', unsafe_allow_html=True)
 
     m1, m2, m3, m4 = st.columns(4)
     with m1:
@@ -578,17 +702,17 @@ if result is not None:
         )
     with m3:
         st.markdown(
-            f'<div class="bento-card"><div class="bento-k">Output Size</div><div class="bento-v">{size_option.split(" ")[0]}</div></div>',
+            f'<div class="bento-card"><div class="bento-k">Archive Size</div><div class="bento-v">{_format_bytes_size(len(result["zip_bytes"]))}</div></div>',
             unsafe_allow_html=True,
         )
     with m4:
         st.markdown(
-            f'<div class="bento-card"><div class="bento-k">Framing</div><div class="bento-v">{fit_mode.split(" ")[0]}</div></div>',
+            f'<div class="bento-card"><div class="bento-k">Resolution</div><div class="bento-v">{size_option.split(" ")[0]}</div></div>',
             unsafe_allow_html=True,
         )
 
     st.write("")
-    dl_col, _ = st.columns([1.65, 3.35])
+    dl_col, _ = st.columns([1.7, 3.3])
     with dl_col:
         st.download_button(
             label=f"⬇️ Download {result['zip_name']}",
@@ -605,42 +729,82 @@ if result is not None:
     if result["warnings"]:
         st.warning("Review Suggested:\n- " + "\n- ".join(result["warnings"]))
 
-    with st.expander("Pipeline Execution Logs", expanded=False):
+    st.write("")
+    tab_gallery, tab_audit, tab_logs = st.tabs(
+        ["🖼️ Asset Gallery", "📋 Verification Table", "🧾 Pipeline Logs"]
+    )
+
+    with tab_gallery:
+        if result["previews"]:
+            preview_map = dict(result["previews"])
+            if st.session_state.focused_asset and st.session_state.focused_asset in preview_map:
+                f_name = st.session_state.focused_asset
+                f_bytes = preview_map[f_name]
+                st.markdown(f"**Focused Full-View:** `{f_name}` ({_inspect_image_meta(f_bytes)})")
+                fc1, _ = st.columns([1.4, 3.6])
+                with fc1:
+                    st.image(f_bytes, caption=f_name, use_container_width=True)
+                    if st.button("Close Full View", type="secondary", use_container_width=True):
+                        st.session_state.focused_asset = None
+                        st.rerun()
+                st.divider()
+
+            c_left, c_right, _ = st.columns([1.2, 1.2, 2.6])
+            with c_left:
+                st.session_state.gallery_cols = st.selectbox(
+                    "Grid Density",
+                    options=[3, 4, 5],
+                    index=[3, 4, 5].index(st.session_state.gallery_cols),
+                    format_func=lambda n: f"{n} Columns",
+                )
+            with c_right:
+                st.session_state.status_filter = st.selectbox(
+                    "Filter View",
+                    options=["All Assets", "Emblem Only", "Portraits Only"],
+                    index=["All Assets", "Emblem Only", "Portraits Only"].index(st.session_state.status_filter),
+                )
+
+            filtered_previews = result["previews"]
+            if st.session_state.status_filter == "Emblem Only":
+                filtered_previews = [p for p in filtered_previews if p[0].lower().endswith(".png")]
+            elif st.session_state.status_filter == "Portraits Only":
+                filtered_previews = [p for p in filtered_previews if not p[0].lower().endswith(".png")]
+
+            cols = st.columns(st.session_state.gallery_cols)
+            for idx, (fname, img_bytes) in enumerate(filtered_previews):
+                with cols[idx % st.session_state.gallery_cols]:
+                    st.image(img_bytes, caption=fname, use_container_width=True)
+                    st.markdown(
+                        f'<div class="asset-meta">{_inspect_image_meta(img_bytes)}</div>',
+                        unsafe_allow_html=True,
+                    )
+                    act_a, act_b = st.columns(2)
+                    with act_a:
+                        if st.button("Inspect", key=f"insp_{idx}_{fname}", type="secondary", use_container_width=True):
+                            st.session_state.focused_asset = fname
+                            st.rerun()
+                    with act_b:
+                        mime_type = "image/png" if fname.lower().endswith(".png") else "image/jpeg"
+                        st.download_button(
+                            label="Save",
+                            data=img_bytes,
+                            file_name=fname,
+                            mime=mime_type,
+                            key=f"dl_{idx}_{fname}",
+                            type="secondary",
+                            use_container_width=True,
+                        )
+        else:
+            st.caption("No preview assets available.")
+
+    with tab_audit:
+        if result.get("assets"):
+            st.dataframe(result["assets"], use_container_width=True, hide_index=True)
+        else:
+            st.caption("No asset verification records available.")
+
+    with tab_logs:
         for item in result["logs"]:
             st.write(f"• {item}")
 
     st.markdown("</div>", unsafe_allow_html=True)
-
-    # ==========================================================================
-    # 7. ASSET GALLERY & FULL-VIEW INSPECTOR
-    # ==========================================================================
-    if result["previews"]:
-        st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-        st.markdown('<div class="glass-eyebrow">03 • Asset Gallery & Inspector</div>', unsafe_allow_html=True)
-
-        preview_map = dict(result["previews"])
-        if st.session_state.focused_asset and st.session_state.focused_asset in preview_map:
-            f_name = st.session_state.focused_asset
-            f_bytes = preview_map[f_name]
-            st.markdown(f"**Focused Preview:** `{f_name}` ({_inspect_image_meta(f_bytes)})")
-            fc1, fc2 = st.columns([1.5, 3.5])
-            with fc1:
-                st.image(f_bytes, caption=f_name, use_container_width=True)
-                if st.button("Close Full View", type="secondary", use_container_width=True):
-                    st.session_state.focused_asset = None
-                    st.rerun()
-            st.divider()
-
-        cols = st.columns(4)
-        for idx, (fname, img_bytes) in enumerate(result["previews"]):
-            with cols[idx % 4]:
-                st.image(img_bytes, caption=fname, use_container_width=True)
-                st.markdown(
-                    f'<div class="asset-meta">{_inspect_image_meta(img_bytes)}</div>',
-                    unsafe_allow_html=True,
-                )
-                if st.button(f"Inspect {fname}", key=f"inspect_{idx}_{fname}", type="secondary", use_container_width=True):
-                    st.session_state.focused_asset = fname
-                    st.rerun()
-
-        st.markdown("</div>", unsafe_allow_html=True)
