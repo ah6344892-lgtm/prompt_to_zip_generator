@@ -36,118 +36,46 @@ QUICK_6_PLAYER_TEMPLATE = """Generate `Left_Europe_Clash.zip` with `lft.png` (Of
 5. Kevin De Bruyne
 6. Rodri"""
 
-THEMES: dict[str, dict[str, str]] = {
-    "Simple Clean": {
-        "mode": "simple",
-        "bg_main": "linear-gradient(180deg, rgba(248, 250, 252, 0.96) 0%, rgba(241, 245, 249, 0.96) 100%)",
-        "orb_1": "rgba(226, 232, 240, 0.25)",
-        "orb_2": "rgba(203, 213, 225, 0.22)",
-        "orb_3": "rgba(226, 232, 240, 0.20)",
-        "card_bg": "linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.86))",
-        "card_border": "rgba(148, 163, 184, 0.42)",
-        "field_bg": "linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(248, 250, 252, 0.90))",
-        "field_border": "rgba(100, 116, 139, 0.36)",
-        "menu_bg": "linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(248, 250, 252, 0.96))",
-        "hover_bg": "linear-gradient(90deg, rgba(226, 232, 240, 0.72), rgba(241, 245, 249, 0.72))",
-        "ink_strong": "rgba(15, 23, 42, 0.96)",
-        "ink_soft": "rgba(51, 65, 85, 0.88)",
-        "placeholder_ink": "rgba(100, 116, 139, 0.78)",
-        "accent_grad_a": "linear-gradient(135deg, rgba(30, 41, 59, 0.92), rgba(51, 65, 85, 0.92))",
-        "accent_grad_b": "linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.95))",
-        "btn_primary_ink": "rgba(255, 255, 255, 0.98)",
-        "btn_secondary_bg": "linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(241, 245, 249, 0.88))",
-        "btn_secondary_ink": "rgba(15, 23, 42, 0.95)",
-        "chip_bg": "linear-gradient(135deg, rgba(226, 232, 240, 0.82), rgba(241, 245, 249, 0.82))",
-        "chip_ink": "rgba(15, 23, 42, 0.95)",
-        "anim_dur": "0s",
-    },
-    "iPhone White Glass": {
-        "mode": "glass",
-        "bg_main": (
-            "radial-gradient(860px circle at 10% 10%, rgba(125, 211, 252, 0.42), transparent 62%), "
-            "radial-gradient(820px circle at 90% 14%, rgba(196, 181, 253, 0.38), transparent 64%), "
-            "radial-gradient(900px circle at 50% 95%, rgba(167, 243, 208, 0.34), transparent 66%), "
-            "linear-gradient(135deg, rgba(255, 255, 255, 0.88), rgba(241, 245, 249, 0.82), rgba(226, 232, 240, 0.86))"
-        ),
-        "orb_1": "rgba(125, 211, 252, 0.42)",
-        "orb_2": "rgba(196, 181, 253, 0.38)",
-        "orb_3": "rgba(167, 243, 208, 0.34)",
-        "card_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.50))",
-        "card_border": "rgba(255, 255, 255, 0.86)",
-        "field_bg": "linear-gradient(160deg, rgba(255, 255, 255, 0.82), rgba(248, 250, 252, 0.66))",
-        "field_border": "rgba(255, 255, 255, 0.88)",
-        "menu_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(241, 245, 249, 0.92))",
-        "hover_bg": "linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(99, 102, 241, 0.18))",
-        "ink_strong": "rgba(15, 23, 42, 0.96)",
-        "ink_soft": "rgba(30, 41, 59, 0.86)",
-        "placeholder_ink": "rgba(71, 85, 105, 0.74)",
-        "accent_grad_a": "linear-gradient(135deg, rgba(2, 132, 199, 0.90), rgba(79, 70, 229, 0.90))",
-        "accent_grad_b": "linear-gradient(135deg, rgba(3, 105, 161, 0.94), rgba(67, 56, 202, 0.94))",
-        "btn_primary_ink": "rgba(255, 255, 255, 0.99)",
-        "btn_secondary_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(241, 245, 249, 0.62))",
-        "btn_secondary_ink": "rgba(15, 23, 42, 0.96)",
-        "chip_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.82), rgba(224, 242, 254, 0.72))",
-        "chip_ink": "rgba(15, 23, 42, 0.96)",
-        "anim_dur": "18s",
-    },
-    "Prismatic Pearl Glass": {
-        "mode": "glass",
-        "bg_main": (
-            "radial-gradient(860px circle at 10% 10%, rgba(244, 114, 182, 0.34), transparent 62%), "
-            "radial-gradient(820px circle at 90% 14%, rgba(56, 189, 248, 0.36), transparent 64%), "
-            "radial-gradient(900px circle at 50% 95%, rgba(253, 224, 71, 0.28), transparent 66%), "
-            "linear-gradient(135deg, rgba(255, 250, 252, 0.88), rgba(244, 247, 254, 0.82), rgba(232, 238, 250, 0.86))"
-        ),
-        "orb_1": "rgba(244, 114, 182, 0.34)",
-        "orb_2": "rgba(56, 189, 248, 0.36)",
-        "orb_3": "rgba(253, 224, 71, 0.28)",
-        "card_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.50))",
-        "card_border": "rgba(255, 255, 255, 0.86)",
-        "field_bg": "linear-gradient(160deg, rgba(255, 255, 255, 0.84), rgba(253, 242, 248, 0.68))",
-        "field_border": "rgba(255, 255, 255, 0.88)",
-        "menu_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(253, 242, 248, 0.92))",
-        "hover_bg": "linear-gradient(135deg, rgba(236, 72, 153, 0.16), rgba(59, 130, 246, 0.16))",
-        "ink_strong": "rgba(15, 23, 42, 0.96)",
-        "ink_soft": "rgba(30, 41, 59, 0.86)",
-        "placeholder_ink": "rgba(71, 85, 105, 0.74)",
-        "accent_grad_a": "linear-gradient(135deg, rgba(190, 24, 93, 0.90), rgba(37, 99, 235, 0.90))",
-        "accent_grad_b": "linear-gradient(135deg, rgba(157, 23, 77, 0.94), rgba(29, 78, 216, 0.94))",
-        "btn_primary_ink": "rgba(255, 255, 255, 0.99)",
-        "btn_secondary_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(252, 231, 243, 0.62))",
-        "btn_secondary_ink": "rgba(15, 23, 42, 0.96)",
-        "chip_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(252, 231, 243, 0.72))",
-        "chip_ink": "rgba(15, 23, 42, 0.96)",
-        "anim_dur": "18s",
-    },
-    "Aqua Frosted Glass": {
-        "mode": "glass",
-        "bg_main": (
-            "radial-gradient(860px circle at 10% 10%, rgba(45, 212, 191, 0.36), transparent 62%), "
-            "radial-gradient(820px circle at 90% 14%, rgba(56, 189, 248, 0.38), transparent 64%), "
-            "radial-gradient(900px circle at 50% 95%, rgba(165, 243, 252, 0.36), transparent 66%), "
-            "linear-gradient(135deg, rgba(248, 253, 255, 0.88), rgba(236, 250, 252, 0.82), rgba(220, 244, 248, 0.86))"
-        ),
-        "orb_1": "rgba(45, 212, 191, 0.36)",
-        "orb_2": "rgba(56, 189, 248, 0.38)",
-        "orb_3": "rgba(165, 243, 252, 0.36)",
-        "card_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.50))",
-        "card_border": "rgba(255, 255, 255, 0.86)",
-        "field_bg": "linear-gradient(160deg, rgba(255, 255, 255, 0.84), rgba(236, 253, 245, 0.66))",
-        "field_border": "rgba(255, 255, 255, 0.88)",
-        "menu_bg": "linear-gradient(145deg, rgba(255, 255, 255, 0.95), rgba(240, 253, 250, 0.92))",
-        "hover_bg": "linear-gradient(135deg, rgba(13, 148, 136, 0.16), rgba(2, 132, 199, 0.16))",
-        "ink_strong": "rgba(15, 23, 42, 0.96)",
-        "ink_soft": "rgba(30, 41, 59, 0.86)",
-        "placeholder_ink": "rgba(71, 85, 105, 0.74)",
-        "accent_grad_a": "linear-gradient(135deg, rgba(15, 118, 110, 0.92), rgba(3, 105, 161, 0.92))",
-        "accent_grad_b": "linear-gradient(135deg, rgba(17, 94, 89, 0.95), rgba(7, 89, 133, 0.95))",
-        "btn_primary_ink": "rgba(255, 255, 255, 0.99)",
-        "btn_secondary_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(204, 251, 241, 0.62))",
-        "btn_secondary_ink": "rgba(15, 23, 42, 0.96)",
-        "chip_bg": "linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(204, 251, 241, 0.72))",
-        "chip_ink": "rgba(15, 23, 42, 0.96)",
-        "anim_dur": "18s",
-    },
+THEME_OPTIONS: list[str] = ["System", "Light", "Dark"]
+
+LIGHT_PALETTE: dict[str, str] = {
+    "--bg-page": "linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)",
+    "--bg-surface": "rgba(255, 255, 255, 0.92)",
+    "--bg-field": "rgba(255, 255, 255, 0.96)",
+    "--bg-subtle": "rgba(241, 245, 249, 0.92)",
+    "--bg-menu": "#ffffff",
+    "--bg-hover": "rgba(226, 232, 240, 0.72)",
+    "--border-main": "rgba(15, 23, 42, 0.14)",
+    "--border-strong": "rgba(15, 23, 42, 0.28)",
+    "--ink-primary": "#0f172a",
+    "--ink-secondary": "#334155",
+    "--ink-muted": "#64748b",
+    "--btn-primary-bg": "linear-gradient(135deg, #1e293b 0%, #0f172a 100%)",
+    "--btn-primary-hover": "linear-gradient(135deg, #0f172a 0%, #020617 100%)",
+    "--btn-primary-ink": "#ffffff",
+    "--btn-secondary-bg": "rgba(255, 255, 255, 0.95)",
+    "--btn-secondary-ink": "#0f172a",
+    "--accent-dot": "#16a34a",
+}
+
+DARK_PALETTE: dict[str, str] = {
+    "--bg-page": "linear-gradient(180deg, #090d16 0%, #0e1422 100%)",
+    "--bg-surface": "rgba(17, 24, 39, 0.88)",
+    "--bg-field": "rgba(11, 16, 29, 0.94)",
+    "--bg-subtle": "rgba(30, 41, 59, 0.76)",
+    "--bg-menu": "#111827",
+    "--bg-hover": "rgba(51, 65, 85, 0.75)",
+    "--border-main": "rgba(255, 255, 255, 0.14)",
+    "--border-strong": "rgba(255, 255, 255, 0.28)",
+    "--ink-primary": "#f8fafc",
+    "--ink-secondary": "#cbd5e1",
+    "--ink-muted": "#94a3b8",
+    "--btn-primary-bg": "linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)",
+    "--btn-primary-hover": "linear-gradient(135deg, #7dd3fc 0%, #3b82f6 100%)",
+    "--btn-primary-ink": "#04101e",
+    "--btn-secondary-bg": "rgba(30, 41, 59, 0.86)",
+    "--btn-secondary-ink": "#f8fafc",
+    "--accent-dot": "#22c55e",
 }
 
 
@@ -173,9 +101,7 @@ if "last_result" not in st.session_state:
 if "demo_notice" not in st.session_state:
     st.session_state.demo_notice = ""
 if "selected_theme" not in st.session_state:
-    st.session_state.selected_theme = "Simple Clean"
-if "blur_px" not in st.session_state:
-    st.session_state.blur_px = 24
+    st.session_state.selected_theme = "System"
 if "focused_asset" not in st.session_state:
     st.session_state.focused_asset = None
 if "gallery_cols" not in st.session_state:
@@ -297,70 +223,42 @@ def _attach_raw_sources(result_data: dict[str, Any]) -> dict[str, Any]:
     return result_data
 
 
+def _vars_to_css(vars_dict: dict[str, str], selector: str = ":root") -> str:
+    lines = [f"  {k}: {v};" for k, v in vars_dict.items()]
+    return f"{selector} {{\n" + "\n".join(lines) + "\n}"
+
+
 # ==============================================================================
-# 3. READABLE MULTI-THEME STYLESHEET (SIMPLE DEFAULT + GLASS THEMES)
+# 3. CLEAN SPACING, PADDING, MARGIN & THEME CSS (SYSTEM / LIGHT / DARK)
 # ==============================================================================
-def inject_theme_css(theme_name: str, blur_px: int):
-    t = THEMES.get(theme_name, THEMES["Simple Clean"])
-    is_simple = t.get("mode") == "simple"
-    orb_display = "none" if is_simple else "block"
-    effective_blur = 10 if is_simple else blur_px
+def inject_clean_css(theme_mode: str):
+    if theme_mode == "Light":
+        root_block = _vars_to_css(LIGHT_PALETTE, ":root")
+        media_block = ""
+    elif theme_mode == "Dark":
+        root_block = _vars_to_css(DARK_PALETTE, ":root")
+        media_block = ""
+    else:
+        root_block = _vars_to_css(LIGHT_PALETTE, ":root")
+        media_block = (
+            "@media (prefers-color-scheme: dark) {\n"
+            + _vars_to_css(DARK_PALETTE, ":root")
+            + "\n}"
+        )
 
     st.markdown(
         f"""
         <style>
             @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
-            :root {{
-                --glass-blur: {effective_blur}px;
-                --ink-strong: {t["ink_strong"]};
-                --ink-soft: {t["ink_soft"]};
-                --placeholder-ink: {t["placeholder_ink"]};
-                --card-bg: {t["card_bg"]};
-                --card-border: {t["card_border"]};
-                --field-bg: {t["field_bg"]};
-                --field-border: {t["field_border"]};
-                --menu-bg: {t["menu_bg"]};
-                --hover-bg: {t["hover_bg"]};
-                --accent-grad-a: {t["accent_grad_a"]};
-                --accent-grad-b: {t["accent_grad_b"]};
-                --btn-primary-ink: {t["btn_primary_ink"]};
-                --btn-secondary-bg: {t["btn_secondary_bg"]};
-                --btn-secondary-ink: {t["btn_secondary_ink"]};
-                --chip-bg: {t["chip_bg"]};
-                --chip-ink: {t["chip_ink"]};
-            }}
+            {root_block}
 
-            @keyframes floatOrbA {{
-                0%, 100% {{ transform: translate3d(0px, 0px, 0px) scale(1); }}
-                50% {{ transform: translate3d(32px, 20px, 0px) scale(1.05); }}
-            }}
-
-            @keyframes floatOrbB {{
-                0%, 100% {{ transform: translate3d(0px, 0px, 0px) scale(1); }}
-                50% {{ transform: translate3d(-28px, 24px, 0px) scale(1.04); }}
-            }}
-
-            @keyframes glassSheen {{
-                0% {{ background-position: 0% 50%; }}
-                50% {{ background-position: 100% 50%; }}
-                100% {{ background-position: 0% 50%; }}
-            }}
+            {media_block}
 
             html, body, [class*="css"] {{
                 font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
                 -webkit-font-smoothing: antialiased;
-                color: var(--ink-strong);
-            }}
-
-            /* Explicit readable typography across all Streamlit text elements */
-            .stApp p,
-            .stApp span,
-            .stApp label,
-            .stApp div,
-            .stMarkdown,
-            .stCaption {{
-                color: inherit;
+                color: var(--ink-primary);
             }}
 
             #MainMenu,
@@ -382,53 +280,23 @@ def inject_theme_css(theme_name: str, blur_px: int):
             }}
 
             .stApp {{
-                background: {t["bg_main"]};
-                background-size: 150% 150%;
-                animation: glassSheen {t["anim_dur"]} ease-in-out infinite;
-                color: var(--ink-strong);
-            }}
-
-            .stApp::before,
-            .stApp::after {{
-                display: {orb_display};
-                content: "";
-                position: fixed;
-                border-radius: 999px;
-                pointer-events: none;
-                z-index: 0;
-                filter: blur(66px);
-            }}
-
-            .stApp::before {{
-                width: 320px;
-                height: 320px;
-                top: 8%;
-                left: 6%;
-                background: linear-gradient(135deg, {t["orb_1"]}, rgba(255, 255, 255, 0.35));
-                animation: floatOrbA 15s ease-in-out infinite;
-            }}
-
-            .stApp::after {{
-                width: 360px;
-                height: 360px;
-                bottom: 10%;
-                right: 6%;
-                background: linear-gradient(135deg, {t["orb_2"]}, {t["orb_3"]});
-                animation: floatOrbB 17s ease-in-out infinite;
+                background: var(--bg-page);
+                color: var(--ink-primary);
             }}
 
             .block-container {{
-                position: relative;
-                z-index: 1;
-                padding-top: 1.25rem;
-                padding-bottom: 4.5rem;
-                max-width: 1200px;
+                padding-top: 24px;
+                padding-bottom: 64px;
+                padding-left: 24px;
+                padding-right: 24px;
+                max-width: 1180px;
             }}
 
-            /* Top Pill */
+            /* Top Status Pill */
             .island-wrap {{
                 display: flex;
                 justify-content: center;
+                margin-top: 0;
                 margin-bottom: 14px;
             }}
 
@@ -436,68 +304,74 @@ def inject_theme_css(theme_name: str, blur_px: int):
                 display: inline-flex;
                 align-items: center;
                 gap: 10px;
-                padding: 7px 18px;
+                padding: 6px 16px;
                 border-radius: 999px;
-                background: var(--card-bg);
-                border: 1px solid var(--card-border);
-                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-                backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+                background: var(--bg-surface);
+                border: 1px solid var(--border-main);
+                box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
             }}
 
             .status-dot {{
                 width: 8px;
                 height: 8px;
                 border-radius: 50%;
-                background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.95));
+                background: var(--accent-dot);
+                flex-shrink: 0;
             }}
 
             .island-brand {{
                 font-size: 0.80rem;
                 font-weight: 700;
-                color: var(--ink-strong);
+                color: var(--ink-primary);
+                line-height: 1.2;
             }}
 
             .island-badge {{
-                font-size: 0.71rem;
+                font-size: 0.72rem;
                 font-weight: 600;
-                color: var(--chip-ink);
-                background: var(--chip-bg);
-                border: 1px solid var(--card-border);
+                color: var(--ink-secondary);
+                background: var(--bg-subtle);
+                border: 1px solid var(--border-main);
                 padding: 2px 10px;
                 border-radius: 999px;
+                line-height: 1.3;
             }}
 
-            /* Hero Section */
+            /* Hero Header */
             .hero-wrap {{
                 text-align: center;
-                padding: 0 12px 16px 12px;
+                margin-top: 0;
+                margin-bottom: 18px;
+                padding: 0 12px;
             }}
 
             .hero-title {{
-                font-size: 2.35rem !important;
+                font-size: 2.25rem !important;
                 font-weight: 800 !important;
                 letter-spacing: -0.03em;
-                line-height: 1.12;
+                line-height: 1.15;
                 margin: 0 0 8px 0 !important;
-                color: var(--ink-strong);
+                padding: 0 !important;
+                color: var(--ink-primary) !important;
             }}
 
             .hero-subtitle {{
-                font-size: 0.96rem;
-                color: var(--ink-soft);
+                font-size: 0.95rem;
+                color: var(--ink-secondary);
                 max-width: 680px;
                 margin: 0 auto;
+                padding: 0;
                 line-height: 1.55;
             }}
 
-            /* Stepper Pills */
+            /* Stepper Row */
             .stepper-wrap {{
                 display: flex;
                 justify-content: center;
                 align-items: center;
                 gap: 10px;
-                margin-bottom: 20px;
+                margin-top: 0;
+                margin-bottom: 24px;
                 flex-wrap: wrap;
             }}
 
@@ -507,18 +381,18 @@ def inject_theme_css(theme_name: str, blur_px: int):
                 gap: 8px;
                 padding: 6px 14px;
                 border-radius: 999px;
-                font-size: 0.77rem;
+                font-size: 0.76rem;
                 font-weight: 600;
-                border: 1px solid var(--card-border);
-                background: var(--card-bg);
-                color: var(--ink-soft);
-                backdrop-filter: blur(var(--glass-blur));
+                border: 1px solid var(--border-main);
+                background: var(--bg-surface);
+                color: var(--ink-secondary);
+                line-height: 1.2;
             }}
 
             .step-pill.active {{
-                border-color: rgba(15, 23, 42, 0.28);
-                background: var(--chip-bg);
-                color: var(--ink-strong);
+                border-color: var(--border-strong);
+                background: var(--bg-subtle);
+                color: var(--ink-primary);
                 font-weight: 700;
             }}
 
@@ -529,179 +403,168 @@ def inject_theme_css(theme_name: str, blur_px: int):
                 width: 18px;
                 height: 18px;
                 border-radius: 50%;
-                font-size: 0.69rem;
+                font-size: 0.70rem;
                 font-weight: 700;
-                background: var(--accent-grad-a);
+                background: var(--btn-primary-bg);
                 color: var(--btn-primary-ink);
+                line-height: 1;
             }}
 
             .step-arrow {{
-                color: var(--ink-soft);
+                color: var(--ink-muted);
                 font-size: 0.85rem;
+                line-height: 1;
             }}
 
-            /* Surface Card */
+            /* Main Section Cards */
             .glass-card {{
-                background: var(--card-bg);
-                border: 1px solid var(--card-border);
-                border-radius: 24px;
-                padding: 20px 24px;
-                margin-bottom: 20px;
-                box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
-                backdrop-filter: blur(var(--glass-blur)) saturate(160%);
-                -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(160%);
+                background: var(--bg-surface);
+                border: 1px solid var(--border-main);
+                border-radius: 22px;
+                padding: 24px;
+                margin-top: 0;
+                margin-bottom: 24px;
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
             }}
 
             .glass-eyebrow {{
-                font-size: 0.73rem;
+                font-size: 0.74rem;
                 font-weight: 800;
                 letter-spacing: 0.08em;
                 text-transform: uppercase;
-                color: var(--ink-strong);
-                margin-bottom: 12px;
+                color: var(--ink-secondary);
+                margin-top: 0;
+                margin-bottom: 16px;
+                padding: 0;
+                line-height: 1.3;
             }}
 
-            /* Labels */
+            /* Form Labels */
             .stSelectbox label,
-            .stSlider label,
             .stTextArea label {{
-                font-size: 0.73rem !important;
+                font-size: 0.74rem !important;
                 font-weight: 700 !important;
-                letter-spacing: 0.06em !important;
+                letter-spacing: 0.05em !important;
                 text-transform: uppercase !important;
-                color: var(--ink-strong) !important;
+                color: var(--ink-primary) !important;
                 margin-bottom: 6px !important;
+                padding: 0 !important;
             }}
 
             /* Select Box */
             div[data-baseweb="select"] > div {{
-                background: var(--field-bg) !important;
-                border: 1px solid var(--field-border) !important;
-                border-radius: 14px !important;
-                min-height: 44px !important;
-                color: var(--ink-strong) !important;
-                backdrop-filter: blur(var(--glass-blur)) !important;
+                background-color: var(--bg-field) !important;
+                background: var(--bg-field) !important;
+                border: 1px solid var(--border-main) !important;
+                border-radius: 12px !important;
+                min-height: 42px !important;
+                padding-left: 4px !important;
+                padding-right: 4px !important;
+                color: var(--ink-primary) !important;
             }}
 
             div[data-baseweb="select"] > div:hover {{
-                border-color: rgba(15, 23, 42, 0.42) !important;
+                border-color: var(--border-strong) !important;
             }}
 
             div[data-baseweb="select"] span,
             div[data-baseweb="select"] div {{
-                color: var(--ink-strong) !important;
-                font-weight: 600 !important;
-                font-size: 0.89rem !important;
+                color: var(--ink-primary) !important;
+                font-weight: 500 !important;
+                font-size: 0.88rem !important;
             }}
 
             div[data-baseweb="select"] svg {{
-                fill: var(--ink-strong) !important;
+                fill: var(--ink-primary) !important;
             }}
 
-            /* Dropdown Menu */
+            /* Dropdown Popover */
             div[data-baseweb="popover"] > div,
             div[data-baseweb="menu"],
             ul[role="listbox"] {{
-                background: var(--menu_bg) !important;
-                border: 1px solid var(--field-border) !important;
-                border-radius: 16px !important;
-                box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14) !important;
-                backdrop-filter: blur(24px) !important;
+                background-color: var(--bg-menu) !important;
+                background: var(--bg-menu) !important;
+                border: 1px solid var(--border-strong) !important;
+                border-radius: 14px !important;
                 padding: 6px !important;
+                box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
             }}
 
             li[role="option"] {{
-                border-radius: 10px !important;
-                color: var(--ink-strong) !important;
-                font-size: 0.88rem !important;
+                border-radius: 9px !important;
+                color: var(--ink-primary) !important;
+                font-size: 0.87rem !important;
                 margin: 2px 0 !important;
                 padding: 8px 12px !important;
             }}
 
             li[role="option"]:hover,
             li[role="option"][aria-selected="true"] {{
-                background: var(--hover-bg) !important;
-                color: var(--ink-strong) !important;
-                font-weight: 700 !important;
-            }}
-
-            /* Slider */
-            div[data-testid="stSlider"] div[data-baseweb="slider"] > div:first-child {{
-                background: rgba(100, 116, 139, 0.30) !important;
-                height: 6px !important;
-                border-radius: 999px !important;
-            }}
-
-            div[data-testid="stSlider"] div[role="slider"] {{
-                background: var(--accent-grad-a) !important;
-                border: 2px solid rgba(255, 255, 255, 0.95) !important;
-                width: 18px !important;
-                height: 18px !important;
-            }}
-
-            div[data-testid="stSlider"] [data-testid="stTickBarMin"],
-            div[data-testid="stSlider"] [data-testid="stTickBarMax"],
-            div[data-testid="stSlider"] div[data-testid="stThumbValue"] {{
-                color: var(--ink-strong) !important;
-                font-family: 'JetBrains Mono', monospace !important;
-                font-size: 0.74rem !important;
+                background: var(--bg-hover) !important;
+                color: var(--ink-primary) !important;
                 font-weight: 600 !important;
             }}
 
-            /* Prompt Input Header & TextArea */
+            /* Prompt Header & TextArea */
             .input-shell-bar {{
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
-                background: var(--chip-bg);
-                border: 1px solid var(--field-border);
+                background: var(--bg-subtle);
+                border: 1px solid var(--border-main);
                 border-bottom: none;
-                border-radius: 16px 16px 0 0;
-                padding: 8px 15px;
-                font-size: 0.75rem;
+                border-radius: 14px 14px 0 0;
+                padding: 9px 14px;
+                margin-top: 0;
+                margin-bottom: 0;
             }}
 
             .input-shell-title {{
+                font-size: 0.74rem;
                 font-weight: 700;
                 letter-spacing: 0.05em;
                 text-transform: uppercase;
-                color: var(--ink-strong);
+                color: var(--ink-primary);
             }}
 
             .input-shell-meta {{
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.72rem;
-                color: var(--ink-soft);
+                font-size: 0.73rem;
                 font-weight: 600;
+                color: var(--ink-secondary);
+            }}
+
+            .stTextArea {{
+                margin-bottom: 8px !important;
             }}
 
             .stTextArea textarea {{
-                background: var(--field-bg) !important;
-                color: var(--ink-strong) !important;
-                border: 1px solid var(--field-border) !important;
-                border-radius: 0 0 16px 16px !important;
-                font-size: 0.92rem !important;
-                line-height: 1.62 !important;
-                padding: 15px 16px !important;
-                backdrop-filter: blur(var(--glass-blur)) !important;
+                background: var(--bg-field) !important;
+                color: var(--ink-primary) !important;
+                border: 1px solid var(--border-main) !important;
+                border-radius: 0 0 14px 14px !important;
+                font-size: 0.91rem !important;
+                line-height: 1.6 !important;
+                padding: 14px 16px !important;
+                margin: 0 !important;
             }}
 
             .stTextArea textarea:focus {{
-                border-color: var(--ink-strong) !important;
+                border-color: var(--border-strong) !important;
             }}
 
             .stTextArea textarea::placeholder {{
-                color: var(--placeholder-ink) !important;
+                color: var(--ink-muted) !important;
             }}
 
-            /* Live Roster Box */
+            /* Live Roster Panel */
             .roster-box {{
-                background: var(--field-bg);
-                border: 1px solid var(--field-border);
-                border-radius: 18px;
-                padding: 15px 17px;
-                min-height: 300px;
-                backdrop-filter: blur(var(--glass-blur));
+                background: var(--bg-field);
+                border: 1px solid var(--border-main);
+                border-radius: 16px;
+                padding: 16px;
+                min-height: 304px;
+                margin: 0;
             }}
 
             .roster-header {{
@@ -709,149 +572,193 @@ def inject_theme_css(theme_name: str, blur_px: int):
                 font-weight: 800;
                 letter-spacing: 0.06em;
                 text-transform: uppercase;
-                color: var(--ink-strong);
-                margin-bottom: 8px;
+                color: var(--ink-primary);
+                margin-top: 0;
+                margin-bottom: 6px;
+                padding: 0;
                 display: flex;
                 justify-content: space-between;
                 align-items: center;
             }}
 
             .roster-submeta {{
-                font-size: 0.77rem;
-                color: var(--ink-soft);
-                margin-bottom: 10px;
+                font-size: 0.78rem;
+                color: var(--ink-secondary);
+                margin-top: 0;
+                margin-bottom: 12px;
+                padding-bottom: 10px;
+                border-bottom: 1px solid var(--border-main);
+            }}
+
+            .roster-scroll {{
+                max-height: 215px;
+                overflow-y: auto;
+                padding-right: 4px;
             }}
 
             .roster-item {{
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                padding: 6px 10px;
+                gap: 8px;
+                padding: 7px 10px;
+                margin-top: 0;
                 margin-bottom: 6px;
                 border-radius: 10px;
-                background: var(--chip-bg);
-                border: 1px solid var(--card-border);
+                background: var(--bg-subtle);
+                border: 1px solid var(--border-main);
                 font-size: 0.81rem;
                 font-weight: 500;
-                color: var(--ink-strong);
+                color: var(--ink-primary);
+                line-height: 1.35;
+            }}
+
+            .roster-item:last-child {{
+                margin-bottom: 0;
             }}
 
             .roster-file {{
                 font-family: 'JetBrains Mono', monospace;
                 font-size: 0.72rem;
                 font-weight: 700;
-                color: var(--ink-strong);
+                color: var(--ink-primary);
+                white-space: nowrap;
             }}
 
             .roster-empty {{
-                color: var(--ink-soft);
+                color: var(--ink-muted);
                 font-size: 0.84rem;
-                line-height: 1.55;
-                padding-top: 38px;
+                line-height: 1.6;
+                padding: 48px 12px 12px 12px;
                 text-align: center;
             }}
 
-            /* Buttons */
+            /* Action Buttons */
+            .action-row-spacer {{
+                height: 14px;
+            }}
+
             .stButton > button[kind="primary"],
             .stDownloadButton > button[kind="primary"] {{
-                background: var(--accent-grad-a) !important;
+                background: var(--btn-primary-bg) !important;
                 color: var(--btn-primary-ink) !important;
-                border: 1px solid var(--card-border) !important;
-                border-radius: 999px !important;
-                padding: 0.62rem 1.5rem !important;
+                border: 1px solid transparent !important;
+                border-radius: 12px !important;
+                padding: 10px 18px !important;
+                min-height: 42px !important;
                 font-weight: 700 !important;
-                transition: transform 0.16s ease, background 0.16s ease !important;
+                font-size: 0.88rem !important;
             }}
 
             .stButton > button[kind="primary"]:hover,
             .stDownloadButton > button[kind="primary"]:hover {{
-                background: var(--accent-grad-b) !important;
+                background: var(--btn-primary-hover) !important;
                 color: var(--btn-primary-ink) !important;
-                transform: translateY(-1px);
             }}
 
             .stButton > button[kind="secondary"],
             .stDownloadButton > button[kind="secondary"] {{
                 background: var(--btn-secondary-bg) !important;
                 color: var(--btn-secondary-ink) !important;
-                border: 1px solid var(--field-border) !important;
-                border-radius: 999px !important;
-                padding: 0.55rem 1.1rem !important;
+                border: 1px solid var(--border-main) !important;
+                border-radius: 12px !important;
+                padding: 9px 14px !important;
+                min-height: 40px !important;
                 font-weight: 600 !important;
                 font-size: 0.84rem !important;
-                backdrop-filter: blur(var(--glass-blur)) !important;
-                transition: transform 0.16s ease, background 0.16s ease !important;
             }}
 
             .stButton > button[kind="secondary"]:hover,
             .stDownloadButton > button[kind="secondary"]:hover {{
-                background: var(--hover-bg) !important;
+                background: var(--bg-hover) !important;
+                border-color: var(--border-strong) !important;
                 color: var(--btn-secondary-ink) !important;
-                transform: translateY(-1px);
             }}
 
-            /* Bento Cards */
+            /* Summary Stat Cards */
             .bento-card {{
-                background: var(--field-bg);
-                border: 1px solid var(--field-border);
-                border-radius: 18px;
+                background: var(--bg-field);
+                border: 1px solid var(--border-main);
+                border-radius: 16px;
                 padding: 14px 16px;
-                backdrop-filter: blur(var(--glass-blur));
+                margin: 0;
             }}
 
             .bento-k {{
                 font-size: 0.70rem;
                 font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.07em;
-                color: var(--ink-soft);
+                letter-spacing: 0.06em;
+                color: var(--ink-muted);
+                margin: 0;
+                padding: 0;
+                line-height: 1.3;
             }}
 
             .bento-v {{
-                font-size: 1.08rem;
+                font-size: 1.05rem;
                 font-weight: 800;
-                color: var(--ink-strong);
+                color: var(--ink-primary);
                 margin-top: 4px;
+                margin-bottom: 0;
+                padding: 0;
+                line-height: 1.35;
                 word-break: break-word;
             }}
 
-            /* Tabs */
+            /* Tabs Bar */
             .stTabs [data-baseweb="tab-list"] {{
-                gap: 8px;
-                background: var(--chip-bg);
+                gap: 6px;
+                background: var(--bg-subtle);
                 padding: 5px;
-                border-radius: 999px;
-                border: 1px solid var(--field-border);
+                border-radius: 14px;
+                border: 1px solid var(--border-main);
                 width: fit-content;
-                margin-bottom: 14px;
+                margin-top: 4px;
+                margin-bottom: 18px;
             }}
 
             .stTabs [data-baseweb="tab"] {{
-                border-radius: 999px !important;
-                padding: 6px 16px !important;
-                color: var(--ink-soft) !important;
+                border-radius: 10px !important;
+                padding: 7px 16px !important;
+                color: var(--ink-secondary) !important;
                 font-weight: 600 !important;
                 font-size: 0.85rem !important;
             }}
 
             .stTabs [aria-selected="true"] {{
-                background: var(--field-bg) !important;
-                color: var(--ink-strong) !important;
+                background: var(--bg-field) !important;
+                color: var(--ink-primary) !important;
                 font-weight: 700 !important;
+                border: 1px solid var(--border-main) !important;
             }}
 
+            /* Gallery Cards & Metadata */
             .asset-meta {{
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.73rem;
+                font-size: 0.72rem;
                 font-weight: 600;
-                color: var(--ink-soft);
-                margin-top: 4px;
+                color: var(--ink-secondary);
+                margin-top: 6px;
                 margin-bottom: 8px;
+                padding: 0;
+                line-height: 1.35;
+            }}
+
+            [data-testid="stImage"] {{
+                margin-bottom: 2px !important;
             }}
 
             [data-testid="stImage"] img {{
-                border-radius: 16px !important;
-                border: 1px solid var(--field-border) !important;
+                border-radius: 14px !important;
+                border: 1px solid var(--border-main) !important;
+            }}
+
+            [data-testid="stImageCaption"] {{
+                color: var(--ink-primary) !important;
+                font-size: 0.78rem !important;
+                font-weight: 600 !important;
+                margin-top: 4px !important;
             }}
         </style>
         """,
@@ -859,7 +766,7 @@ def inject_theme_css(theme_name: str, blur_px: int):
     )
 
 
-inject_theme_css(st.session_state.selected_theme, st.session_state.blur_px)
+inject_clean_css(st.session_state.selected_theme)
 
 # ==============================================================================
 # 4. HEADER & STEPPER
@@ -880,7 +787,7 @@ st.markdown(
     </div>
     <div class="hero-wrap">
         <h1 class="hero-title">AI Asset Pack Studio</h1>
-        <p class="hero-subtitle">Clean default mode with glass themes included, full text readability across every theme, rotating player images, and live resolution & framing updates on gallery images and ZIP exports.</p>
+        <p class="hero-subtitle">System, Light, and Dark modes with clean spacing, full readability, rotating player portraits, and live resolution & framing updates on gallery images and ZIP exports.</p>
     </div>
     <div class="stepper-wrap">
         <div class="step-pill active"><span class="step-num">1</span> Configure & Prompt</div>
@@ -899,7 +806,7 @@ st.markdown(
 st.markdown('<div class="glass-card">', unsafe_allow_html=True)
 st.markdown('<div class="glass-eyebrow">01 • Studio Controls & Prompt Workspace</div>', unsafe_allow_html=True)
 
-cfg1, cfg2, cfg3, cfg4 = st.columns([1.3, 1.15, 1.25, 1.0])
+cfg1, cfg2, cfg3 = st.columns([1.4, 1.25, 1.15], gap="medium")
 with cfg1:
     st.session_state.size_option_state = st.selectbox(
         "Output Resolution",
@@ -914,18 +821,13 @@ with cfg2:
     )
 with cfg3:
     st.session_state.selected_theme = st.selectbox(
-        "Theme Preset",
-        options=list(THEMES.keys()),
-        index=list(THEMES.keys()).index(st.session_state.selected_theme),
-    )
-with cfg4:
-    st.session_state.blur_px = st.select_slider(
-        "Glass Blur",
-        options=[16, 24, 32, 40],
-        value=st.session_state.blur_px,
+        "Theme",
+        options=THEME_OPTIONS,
+        index=THEME_OPTIONS.index(st.session_state.selected_theme),
     )
 
-st.write("")
+st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+
 left_pane, right_pane = st.columns([1.65, 1.0], gap="large")
 
 with left_pane:
@@ -972,7 +874,7 @@ with right_pane:
                 <div class="roster-submeta">
                     Archive: <strong>{live_parsed["zip_name"]}</strong> • Side: <strong>{live_parsed["side_label"]}</strong>
                 </div>
-                <div style="max-height:220px; overflow-y:auto; padding-right:4px;">
+                <div class="roster-scroll">
                     {"".join(roster_rows)}
                 </div>
             </div>
@@ -985,7 +887,7 @@ with right_pane:
             <div class="roster-box">
                 <div class="roster-header">
                     <span>Live Roster Blueprint</span>
-                    <span>0 Files</span>
+                    <span class="roster-file">0 Files</span>
                 </div>
                 <div class="roster-empty">
                     Paste a prompt on the left or click <strong>Load Demo File</strong> to preview filenames, side prefix, and player count before generating.
@@ -995,8 +897,9 @@ with right_pane:
             unsafe_allow_html=True,
         )
 
-st.write("")
-b1, b2, b3, b4, _ = st.columns([1.45, 1.45, 1.35, 0.90, 1.3])
+st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+
+b1, b2, b3, b4, _ = st.columns([1.45, 1.45, 1.35, 0.90, 1.3], gap="small")
 with b1:
     generate_clicked = st.button("Generate ZIP", type="primary", use_container_width=True)
 with b2:
@@ -1046,7 +949,7 @@ if result is not None:
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
     st.markdown('<div class="glass-eyebrow">02 • Export & Verification Summary</div>', unsafe_allow_html=True)
 
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3, m4 = st.columns(4, gap="medium")
     with m1:
         st.markdown(
             f'<div class="bento-card"><div class="bento-k">ZIP Archive</div><div class="bento-v">{result["zip_name"]}</div></div>',
@@ -1068,8 +971,9 @@ if result is not None:
             unsafe_allow_html=True,
         )
 
-    st.write("")
-    dl_col, _ = st.columns([1.7, 3.3])
+    st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+
+    dl_col, _ = st.columns([1.7, 3.3], gap="medium")
     with dl_col:
         st.download_button(
             label=f"Download {result['zip_name']}",
@@ -1081,12 +985,15 @@ if result is not None:
         )
 
     if result.get("adjustments"):
+        st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
         st.info("Smart Prompt Adjustments:\n- " + "\n- ".join(result["adjustments"]))
 
     if result["warnings"]:
+        st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
         st.warning("Review Suggested:\n- " + "\n- ".join(result["warnings"]))
 
-    st.write("")
+    st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+
     tab_gallery, tab_audit, tab_logs = st.tabs(
         ["Asset Gallery", "Verification Table", "Pipeline Logs"]
     )
@@ -1098,15 +1005,16 @@ if result is not None:
                 f_name = st.session_state.focused_asset
                 f_bytes = preview_map[f_name]
                 st.markdown(f"**Focused Full-View:** `{f_name}` ({_inspect_image_meta(f_bytes)})")
-                fc1, _ = st.columns([1.4, 3.6])
+                fc1, _ = st.columns([1.4, 3.6], gap="medium")
                 with fc1:
                     st.image(f_bytes, caption=f_name, use_container_width=True)
+                    st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
                     if st.button("Close Full View", type="secondary", use_container_width=True):
                         st.session_state.focused_asset = None
                         st.rerun()
                 st.divider()
 
-            g1, g2, g3, g4 = st.columns([1.35, 1.20, 1.15, 1.25])
+            g1, g2, g3, g4 = st.columns([1.35, 1.20, 1.15, 1.25], gap="medium")
             with g1:
                 st.session_state.size_option_state = st.selectbox(
                     "Gallery Resolution",
@@ -1149,13 +1057,15 @@ if result is not None:
                 st.session_state.last_result = result
                 st.rerun()
 
+            st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+
             filtered_previews = result["previews"]
             if st.session_state.status_filter == "Emblem Only":
                 filtered_previews = [p for p in filtered_previews if p[0].lower().endswith(".png")]
             elif st.session_state.status_filter == "Portraits Only":
                 filtered_previews = [p for p in filtered_previews if not p[0].lower().endswith(".png")]
 
-            cols = st.columns(st.session_state.gallery_cols)
+            cols = st.columns(st.session_state.gallery_cols, gap="medium")
             for idx, (fname, img_bytes) in enumerate(filtered_previews):
                 with cols[idx % st.session_state.gallery_cols]:
                     st.image(img_bytes, caption=fname, use_container_width=True)
@@ -1163,7 +1073,7 @@ if result is not None:
                         f'<div class="asset-meta">{_inspect_image_meta(img_bytes)}</div>',
                         unsafe_allow_html=True,
                     )
-                    act_a, act_b = st.columns(2)
+                    act_a, act_b = st.columns(2, gap="small")
                     with act_a:
                         if st.button("Inspect", key=f"insp_{idx}_{fname}", type="secondary", use_container_width=True):
                             st.session_state.focused_asset = fname
@@ -1179,6 +1089,7 @@ if result is not None:
                             type="secondary",
                             use_container_width=True,
                         )
+                    st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
         else:
             st.caption("No preview assets available.")
 
