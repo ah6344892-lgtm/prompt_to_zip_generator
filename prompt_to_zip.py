@@ -46,7 +46,7 @@ BASE_FOLDER = Path(__file__).resolve().parent
 MANUAL_DIR = BASE_FOLDER / "manual_images"
 DEFAULT_OUTPUT_DIR = Path(tempfile.gettempdir()) / "shorts_ready_zips"
 
-WIKI_USER_AGENT = "HamzixTechShortsBot/4.5 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
+WIKI_USER_AGENT = "HamzixTechShortsBot/4.6 (https://hamzixtech.local; hamza@hamzixtech.local) Python-requests"
 
 SIZE_PRESETS: dict[str, tuple[int, int] | None] = {
     "Original (No Resize)": None,
@@ -106,6 +106,9 @@ NON_PLAYER_PHRASES = (
     "blue side",
     "authentic front-facing",
 )
+
+# ہر کھلاڑی کے لیے پچھلی بار استعمال ہونے والی تصویر کا rotation counter
+PLAYER_ROTATION_INDEX: dict[str, int] = {}
 
 
 class TLSAdapter(HTTPAdapter):
@@ -306,6 +309,103 @@ def apply_size_option(
     return ImageOps.fit(src, (tw, th), method=Image.Resampling.LANCZOS, centering=centering)
 
 
+def _resolve_wiki_page_title(player_query: str) -> str | None:
+    """کھلاڑی کے درست Wikipedia پیج کا ٹائٹل تلاش کرتا ہے تاکہ اسی کے پیج کی تصاویر لی جا سکیں۔"""
+    url = "https://en.wikipedia.org/w/api.php"
+    params = {
+        "action": "query",
+        "list": "search",
+        "srsearch": f"{player_query} football",
+        "srlimit": 1,
+        "format": "json",
+    }
+    resp = safe_get(url, params=params, timeout=10)
+    if resp is None:
+        return None
+    try:
+        hits = resp.json().get("query", {}).get("search", [])
+        if hits:
+            return hits[0].get("title")
+    except Exception:
+        pass
+    return None
+
+
+def search_wikipedia_page_gallery(page_title: str) -> list[tuple[float, str, str]]:
+    """اسی کھلاڑی کے Wikipedia پیج پر موجود مختلف تصاویر (images) نکالتا ہے۔"""
+    if not page_title:
+        return []
+
+    url = "https://en.wikipedia.org/w/api.php"
+    params = {
+        "action": "query",
+        "titles": page_title,
+        "prop": "images",
+        "imlimit": 20,
+        "format": "json",
+    }
+    resp = safe_get(url, params=params, timeout=12)
+    if resp is None:
+        return []
+
+    try:
+        pages = resp.json().get("query", {}).get("pages", {})
+    except Exception:
+        return []
+
+    file_titles: list[str] = []
+    for page in pages.values():
+        for im in page.get("images", []):
+            ftitle = im.get("title", "")
+            low = ftitle.lower()
+            if not ftitle.startswith("File:"):
+                continue
+            if low.endswith((".svg", ".ogg", ".ogv", ".webm", ".pdf")):
+                continue
+            if any(bad in low for bad in BAD_KEYWORDS):
+                continue
+            file_titles.append(ftitle)
+
+    if not file_titles:
+        return []
+
+    # ہر فائل کا اصل URL اور ڈائمینشنز حاصل کریں
+    info_params = {
+        "action": "query",
+        "titles": "|".join(file_titles[:12]),
+        "prop": "imageinfo",
+        "iiprop": "url|size",
+        "iiurlwidth": 900,
+        "format": "json",
+    }
+    info_resp = safe_get(url, params=info_params, timeout=12)
+    if info_resp is None:
+        return []
+
+    try:
+        info_pages = info_resp.json().get("query", {}).get("pages", {})
+    except Exception:
+        return []
+
+    results: list[tuple[float, str, str]] = []
+    seen_urls: set[str] = set()
+    for idx, ipage in enumerate(info_pages.values()):
+        title = ipage.get("title", "Image")
+        for ii in ipage.get("imageinfo", []):
+            w = ii.get("width", 0)
+            h = ii.get("height", 0)
+            if w < 180 or h < 180:
+                continue
+            src = ii.get("thumburl") or ii.get("url") or ""
+            if not src or src in seen_urls:
+                continue
+            seen_urls.add(src)
+            score = 50.0 - (idx * 2.0)
+            results.append((score, src, f"WikiGallery:{page_title} -> {title}"))
+
+    return results
+
+
 def search_wikipedia_summary_image(title_guess: str) -> list[tuple[float, str, str]]:
     slug = urllib.parse.quote(title_guess.strip().replace(" ", "_"))
     url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}"
@@ -384,6 +484,22 @@ def search_wikipedia_pageimages(query: str, is_logo: bool = False) -> list[tuple
     return ranked
 
 
+def _rotate_candidates_for_subject(
+    subject_key: str,
+    candidates: list[tuple[float, str, str]],
+) -> tuple[list[tuple[float, str, str]], int]:
+    """اسی subject کی دستیاب تصاویر کو rotation index کے مطابق آگے پیچھے کرتا ہے تاکہ ہر بار مختلف تصویر ملے۔"""
+    if len(candidates) <= 1:
+        return candidates, 0
+
+    key = subject_key.strip().lower()
+    offset = PLAYER_ROTATION_INDEX.get(key, 0) % len(candidates)
+    PLAYER_ROTATION_INDEX[key] = (offset + 1) % len(candidates)
+
+    rotated = candidates[offset:] + candidates[:offset]
+    return rotated, offset
+
+
 def has_detected_face(pil_img: Image.Image) -> bool:
     if not HAS_CV2 or FACE_CASCADE is None:
         return True
@@ -401,7 +517,6 @@ def has_detected_face(pil_img: Image.Image) -> bool:
 
 
 def _compute_image_fingerprint(img: Image.Image) -> str:
-    """Normalized perceptual-style hash to prevent duplicate images across assets."""
     small = img.convert("RGB").resize((16, 16), Image.Resampling.BILINEAR)
     return hashlib.sha256(small.tobytes()).hexdigest()
 
@@ -446,20 +561,46 @@ def check_manual_override(target_stem: str) -> Path | None:
     return None
 
 
-def gather_player_candidates(player: str):
-    candidates = search_wikipedia_summary_image(player)
-    if candidates:
-        return candidates
-    return search_wikipedia_pageimages(f"{player} footballer", is_logo=False)
+def gather_player_candidates(player: str) -> list[tuple[float, str, str]]:
+    """اسی کھلاڑی کی متعدد تصاویر اکٹھی کرتا ہے: summary + page gallery + pageimages"""
+    combined: list[tuple[float, str, str]] = []
+    seen_urls: set[str] = set()
+
+    def _add_list(items: list[tuple[float, str, str]]):
+        for sc, u, lbl in items:
+            if u not in seen_urls:
+                seen_urls.add(u)
+                combined.append((sc, u, lbl))
+
+    _add_list(search_wikipedia_summary_image(player))
+
+    resolved_title = _resolve_wiki_page_title(player) or player
+    _add_list(search_wikipedia_page_gallery(resolved_title))
+    _add_list(search_wikipedia_pageimages(f"{player} footballer", is_logo=False))
+
+    rotated, _ = _rotate_candidates_for_subject(f"player:{player}", combined)
+    return rotated
 
 
-def gather_logo_candidates(logo_query: str):
-    candidates = search_wikipedia_pageimages(logo_query, is_logo=True)
-    if candidates:
-        return candidates
+def gather_logo_candidates(logo_query: str) -> list[tuple[float, str, str]]:
+    combined: list[tuple[float, str, str]] = []
+    seen_urls: set[str] = set()
+
+    def _add_list(items: list[tuple[float, str, str]]):
+        for sc, u, lbl in items:
+            if u not in seen_urls:
+                seen_urls.add(u)
+                combined.append((sc, u, lbl))
+
+    _add_list(search_wikipedia_pageimages(logo_query, is_logo=True))
     if "conmebol" in logo_query.lower() or "south america" in logo_query.lower():
-        return search_wikipedia_summary_image("CONMEBOL")
-    return search_wikipedia_summary_image("UEFA European Championship")
+        _add_list(search_wikipedia_summary_image("CONMEBOL"))
+        _add_list(search_wikipedia_page_gallery("CONMEBOL"))
+    else:
+        _add_list(search_wikipedia_summary_image("UEFA European Championship"))
+
+    rotated, _ = _rotate_candidates_for_subject(f"logo:{logo_query}", combined)
+    return rotated
 
 
 def build_zip_bytes(
@@ -562,9 +703,9 @@ def build_zip_bytes(
         current_step += 1
         _notify(current_step, f"Completed emblem ({prefix}.png)")
 
-        # 2. All Players (dynamic count)
+        # 2. All Players (dynamic count + rotating candidate pool per player)
         for idx, player in enumerate(parsed["players"], start=1):
-            _notify(current_step, f"Sourcing portrait {idx}/{len(parsed['players'])}: {player}")
+            _notify(current_step, f"Sourcing rotated portrait {idx}/{len(parsed['players'])}: {player}")
             out_file = temp_dir / f"{prefix} ({idx}).jpg"
             manual_player = check_manual_override(f"{prefix} ({idx})")
 
@@ -612,11 +753,11 @@ def build_zip_bytes(
                                 "subject": player,
                                 "role": "Player Portrait",
                                 "source": title,
-                                "status": "Face Verified",
+                                "status": "Face Verified (Rotated)",
                                 "dimensions": f"{sized_img.width}x{sized_img.height}",
                             }
                         )
-                        logs.append(f"Saved {out_file.name} - {player} ({title})")
+                        logs.append(f"Saved {out_file.name} - {player} [{title}]")
                         break
                 except Exception:
                     continue
@@ -632,12 +773,12 @@ def build_zip_bytes(
                         "subject": player,
                         "role": "Player Portrait",
                         "source": title,
-                        "status": "Fallback",
+                        "status": "Fallback (Rotated)",
                         "dimensions": f"{sized_img.width}x{sized_img.height}",
                     }
                 )
                 warnings.append(f"{prefix} ({idx}).jpg - {player} (fallback without face box)")
-                logs.append(f"Saved fallback {out_file.name} - {player} ({title})")
+                logs.append(f"Saved fallback {out_file.name} - {player} [{title}]")
             elif not saved_player:
                 asset_records.append(
                     {
