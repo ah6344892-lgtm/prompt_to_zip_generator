@@ -3,31 +3,47 @@ import streamlit as st
 import prompt_to_zip as core
 
 st.set_page_config(
-    page_title="HamzixTech • Shorts ZIP Studio",
-    page_icon="⚡",
+    page_title="Shorts Studio • AI Asset Engine",
+    page_icon="✦",
     layout="wide",
+    initial_sidebar_state="collapsed",
     menu_items={
         "Get help": None,
         "Report a bug": None,
-        "About": "HamzixTech Shorts ZIP Studio",
+        "About": "Shorts Studio • AI Asset Engine",
     },
 )
 
 st.markdown(
     """
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-        html, body, [class*="css"] {
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        :root {
+            --bg-base: #05070d;
+            --glass-bg: rgba(255, 255, 255, 0.045);
+            --glass-bg-strong: rgba(255, 255, 255, 0.075);
+            --glass-border: rgba(255, 255, 255, 0.12);
+            --glass-highlight: rgba(255, 255, 255, 0.22);
+            --text-primary: #f5f5f7;
+            --text-secondary: #a1a1aa;
+            --accent-blue: #0a84ff;
+            --accent-indigo: #5e5ce6;
+            --accent-cyan: #64d2ff;
         }
 
-        /* Hide default Streamlit chrome & badges */
+        html, body, [class*="css"] {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Hide all default Streamlit chrome */
         #MainMenu,
         footer,
         [data-testid="stToolbar"],
         [data-testid="stStatusWidget"],
         [data-testid="stDecoration"],
+        [data-testid="collapsedControl"],
         .stDeployButton,
         ._profileContainer_gzau3_53,
         ._viewerBadge_nim44_23 {
@@ -40,162 +56,230 @@ st.markdown(
             height: 0px !important;
         }
 
-        /* Main AI Studio Background */
+        /* Apple-inspired Ambient Mesh Background */
         .stApp {
             background:
-                radial-gradient(circle at 12% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
-                radial-gradient(circle at 88% 8%, rgba(129, 140, 248, 0.12), transparent 38%),
-                #070b14;
-            color: #e2e8f0;
+                radial-gradient(650px circle at 18% 6%, rgba(10, 132, 255, 0.18), transparent 60%),
+                radial-gradient(580px circle at 84% 12%, rgba(94, 92, 230, 0.20), transparent 60%),
+                radial-gradient(700px circle at 50% 95%, rgba(100, 210, 255, 0.08), transparent 65%),
+                var(--bg-base);
+            color: var(--text-primary);
         }
 
         .block-container {
-            padding-top: 1.5rem;
-            padding-bottom: 3rem;
-            max-width: 1180px;
+            padding-top: 1.4rem;
+            padding-bottom: 3.5rem;
+            max-width: 1120px;
         }
 
-        /* Sidebar Styling */
-        [data-testid="stSidebar"] {
-            background: #0c1220 !important;
-            border-right: 1px solid rgba(148, 163, 184, 0.14);
+        /* Dynamic Island Top Pill */
+        .island-wrap {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 18px;
         }
 
-        /* Hero Header Card */
-        .ai-hero {
-            background: linear-gradient(135deg, rgba(15, 23, 42, 0.92) 0%, rgba(19, 34, 62, 0.88) 100%);
-            border: 1px solid rgba(99, 102, 241, 0.28);
-            border-radius: 18px;
-            padding: 24px 28px;
-            margin-bottom: 20px;
-            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
-        }
-
-        .ai-badge {
+        .dynamic-island {
             display: inline-flex;
             align-items: center;
-            gap: 6px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: #7dd3fc;
-            background: rgba(14, 165, 233, 0.12);
-            border: 1px solid rgba(125, 211, 252, 0.25);
-            padding: 4px 10px;
+            gap: 10px;
+            background: rgba(14, 16, 24, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 999px;
-            margin-bottom: 10px;
+            padding: 8px 18px;
+            box-shadow:
+                0 12px 32px rgba(0, 0, 0, 0.65),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
         }
 
-        .ai-hero h1 {
-            color: #f8fafc !important;
-            font-size: 1.85rem !important;
-            font-weight: 700 !important;
-            letter-spacing: -0.02em;
-            margin: 0 0 6px 0 !important;
-            padding: 0 !important;
+        .island-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #30d158;
+            box-shadow: 0 0 10px #30d158;
         }
 
-        .ai-hero p {
-            color: #94a3b8 !important;
-            font-size: 0.96rem !important;
-            margin: 0 !important;
-            line-height: 1.5;
-        }
-
-        /* Surface Cards */
-        .studio-card {
-            background: rgba(15, 23, 42, 0.78);
-            border: 1px solid rgba(148, 163, 184, 0.15);
-            border-radius: 16px;
-            padding: 20px;
-            margin-bottom: 18px;
-            backdrop-filter: blur(10px);
-        }
-
-        .card-title {
-            font-size: 0.85rem;
+        .island-text {
+            font-size: 0.78rem;
             font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
-            color: #93c5fd;
-            margin-bottom: 10px;
+            letter-spacing: 0.03em;
+            color: #e5e5ea;
         }
 
-        /* Textarea Polish */
+        .island-tag {
+            font-size: 0.70rem;
+            font-weight: 600;
+            color: var(--accent-cyan);
+            background: rgba(100, 210, 255, 0.12);
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+
+        /* Hero Section */
+        .hero-box {
+            text-align: center;
+            padding: 8px 12px 22px 12px;
+        }
+
+        .hero-title {
+            font-size: 2.35rem !important;
+            font-weight: 800 !important;
+            letter-spacing: -0.035em;
+            line-height: 1.12;
+            margin: 0 0 10px 0 !important;
+            background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero-sub {
+            font-size: 1.02rem;
+            color: var(--text-secondary);
+            max-width: 640px;
+            margin: 0 auto;
+            line-height: 1.55;
+            font-weight: 400;
+        }
+
+        /* Liquid Glass Squircle Cards */
+        .glass-panel {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 26px;
+            padding: 22px 24px;
+            margin-bottom: 20px;
+            box-shadow:
+                0 24px 60px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(28px);
+            -webkit-backdrop-filter: blur(28px);
+        }
+
+        .section-eyebrow {
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent-cyan);
+            margin-bottom: 12px;
+        }
+
+        /* Selectbox & Inputs iOS Glass Polish */
+        div[data-baseweb="select"] > div {
+            background-color: rgba(255, 255, 255, 0.06) !important;
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            border-radius: 14px !important;
+            color: var(--text-primary) !important;
+        }
+
         .stTextArea textarea {
-            background-color: #090e1a !important;
-            color: #f1f5f9 !important;
-            border: 1px solid rgba(148, 163, 184, 0.22) !important;
-            border-radius: 12px !important;
-            font-size: 0.92rem !important;
-            line-height: 1.55 !important;
-            padding: 14px !important;
+            background: rgba(8, 11, 19, 0.85) !important;
+            color: #f8fafc !important;
+            border: 1px solid rgba(255, 255, 255, 0.13) !important;
+            border-radius: 18px !important;
+            font-size: 0.94rem !important;
+            line-height: 1.6 !important;
+            padding: 16px 18px !important;
+            transition: all 0.2s ease;
         }
 
         .stTextArea textarea:focus {
-            border-color: #38bdf8 !important;
-            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2) !important;
+            border-color: var(--accent-blue) !important;
+            box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22) !important;
         }
 
-        /* Primary Button */
+        /* iOS Pill Action Buttons */
         .stButton > button[kind="primary"],
         .stDownloadButton > button[kind="primary"] {
-            background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+            background: linear-gradient(135deg, #0a84ff 0%, #5e5ce6 100%) !important;
             color: #ffffff !important;
-            border: none !important;
-            border-radius: 11px !important;
-            padding: 0.62rem 1.35rem !important;
+            border: 1px solid rgba(255, 255, 255, 0.22) !important;
+            border-radius: 999px !important;
+            padding: 0.68rem 1.75rem !important;
+            font-size: 0.95rem !important;
             font-weight: 600 !important;
-            letter-spacing: 0.01em;
-            box-shadow: 0 10px 24px rgba(37, 99, 235, 0.35);
-            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            letter-spacing: -0.01em;
+            box-shadow:
+                0 12px 28px rgba(10, 132, 255, 0.38),
+                inset 0 1px 0 rgba(255, 255, 255, 0.35);
+            transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
         }
 
         .stButton > button[kind="primary"]:hover,
         .stDownloadButton > button[kind="primary"]:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 14px 28px rgba(79, 70, 229, 0.45);
+            transform: translateY(-2px) scale(1.01);
+            box-shadow:
+                0 16px 36px rgba(94, 92, 230, 0.48),
+                inset 0 1px 0 rgba(255, 255, 255, 0.45);
         }
 
-        /* Metric Pills */
-        .stat-pill {
-            background: rgba(30, 41, 59, 0.65);
-            border: 1px solid rgba(148, 163, 184, 0.14);
-            border-radius: 12px;
-            padding: 12px 14px;
+        /* Bento Stat Tiles */
+        .bento-tile {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.11);
+            border-radius: 18px;
+            padding: 14px 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
         }
 
-        .stat-label {
-            font-size: 0.75rem;
-            color: #94a3b8;
+        .bento-label {
+            font-size: 0.72rem;
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.05em;
+            letter-spacing: 0.06em;
+            color: var(--text-secondary);
         }
 
-        .stat-value {
-            font-size: 1.1rem;
+        .bento-value {
+            font-size: 1.15rem;
             font-weight: 700;
-            color: #f8fafc;
-            margin-top: 2px;
+            color: #ffffff;
+            margin-top: 4px;
+            letter-spacing: -0.01em;
         }
 
-        /* Preview Cards */
+        /* Preview Image Squircles */
         [data-testid="stImage"] img {
-            border-radius: 12px;
-            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 18px !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+            transition: transform 0.2s ease;
+        }
+
+        [data-testid="stImage"] img:hover {
+            transform: scale(1.02);
+        }
+
+        /* Expander Glass */
+        [data-testid="stExpander"] {
+            background: rgba(255, 255, 255, 0.03) !important;
+            border: 1px solid rgba(255, 255, 255, 0.1) !important;
+            border-radius: 16px !important;
         }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
+# Top Dynamic Island Status Bar
+tls_badge = "Chrome TLS" if core.HAS_CFFI else "Secure TLS"
+cv_badge = "Face AI Active" if core.HAS_CV2 else "Adaptive Vision"
+
 st.markdown(
-    """
-    <div class="ai-hero">
-        <div class="ai-badge">⚡ AI Asset Pipeline</div>
-        <h1>Shorts ZIP Studio</h1>
-        <p>Paste any structured or flexible prompt, select target output dimensions, preview verified assets, and export a ready-to-use ZIP archive.</p>
+    f"""
+    <div class="island-wrap">
+        <div class="dynamic-island">
+            <span class="island-dot"></span>
+            <span class="island-text">Shorts Studio Engine</span>
+            <span class="island-tag">{tls_badge} • {cv_badge}</span>
+        </div>
+    </div>
+    <div class="hero-box">
+        <h1 class="hero-title">AI Asset Pack Generator</h1>
+        <p class="hero-sub">Drop any structured or natural prompt, choose your frame dimensions, and export a verified ZIP bundle in seconds.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -209,46 +293,49 @@ if prompt_file.exists():
     except Exception:
         default_prompt = ""
 
-with st.sidebar:
-    st.markdown("### 🎛️ Render Configuration")
+# Main Studio Control Panel
+st.markdown('<div class="glass-panel">', unsafe_allow_html=True)
+st.markdown('<div class="section-eyebrow">01 • Studio Controls & Prompt</div>', unsafe_allow_html=True)
+
+cfg_col1, cfg_col2 = st.columns(2)
+with cfg_col1:
     size_option = st.selectbox(
         "Output Resolution",
         options=list(core.SIZE_PRESETS.keys()),
         index=0,
     )
+with cfg_col2:
     fit_mode = st.selectbox(
-        "Framing Mode",
+        "Framing Style",
         options=["Smart Cover Crop", "Contain / Pad"],
         index=0,
-        help="Smart Cover Crop fills the target frame with face-aware top framing; Contain / Pad preserves full aspect ratio without cropping.",
+        help="Smart Cover Crop fills the frame with face-aware framing; Contain / Pad keeps the entire image intact.",
     )
-    st.divider()
-    st.markdown("### 🧠 Engine Status")
-    st.caption(f"TLS Transport: {'Chrome Impersonation' if core.HAS_CFFI else 'Standard TLS'}")
-    st.caption(f"Face Detector: {'OpenCV Haar Cascade' if core.HAS_CV2 else 'Fallback Mode'}")
-    st.caption("Prompt Parser: Adaptive Multi-Format")
 
-st.markdown('<div class="studio-card">', unsafe_allow_html=True)
-st.markdown('<div class="card-title">Prompt Input</div>', unsafe_allow_html=True)
+st.write("")
 prompt_text = st.text_area(
-    "Master Prompt",
+    "Prompt Input",
     value=default_prompt,
-    height=250,
+    height=240,
     label_visibility="collapsed",
-    placeholder="Paste your football comparison prompt in any format...",
+    placeholder="Paste your football pack prompt here (supports 6, 10, or any custom asset count)...",
 )
 
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
 
-generate_clicked = st.button("⚡ Generate ZIP Pack", type="primary")
+st.write("")
+btn_col, _ = st.columns([1.4, 3.6])
+with btn_col:
+    generate_clicked = st.button("✦ Generate ZIP Pack", type="primary", use_container_width=True)
+
 st.markdown("</div>", unsafe_allow_html=True)
 
 if generate_clicked:
     if not prompt_text.strip():
-        st.error("Please paste a prompt before generating the ZIP pack.")
+        st.error("Please enter a prompt to generate your ZIP archive.")
     else:
-        with st.spinner("Sourcing portraits & emblem, applying dimensions, and building ZIP..."):
+        with st.spinner("Sourcing verified portraits & emblem, formatting frames, and packaging ZIP..."):
             st.session_state.last_result = core.build_zip_bytes(
                 prompt_text,
                 size_option=size_option,
@@ -257,50 +344,53 @@ if generate_clicked:
 
 result = st.session_state.last_result
 if result is not None:
-    st.markdown('<div class="studio-card">', unsafe_allow_html=True)
-    st.markdown('<div class="card-title">Export & Summary</div>', unsafe_allow_html=True)
+    st.markdown('<div class="glass-panel">', unsafe_allow_html=True)
+    st.markdown('<div class="section-eyebrow">02 • Ready For Export</div>', unsafe_allow_html=True)
 
-    m1, m2, m3 = st.columns(3)
-    with m1:
+    b1, b2, b3 = st.columns(3)
+    with b1:
         st.markdown(
-            f'<div class="stat-pill"><div class="stat-label">Archive Name</div><div class="stat-value">{result["zip_name"]}</div></div>',
+            f'<div class="bento-tile"><div class="bento-label">Archive File</div><div class="bento-value">{result["zip_name"]}</div></div>',
             unsafe_allow_html=True,
         )
-    with m2:
+    with b2:
         st.markdown(
-            f'<div class="stat-pill"><div class="stat-label">Bundled Assets</div><div class="stat-value">{result["file_count"]} / {result["total_expected"]}</div></div>',
+            f'<div class="bento-tile"><div class="bento-label">Assets Packaged</div><div class="bento-value">{result["file_count"]} / {result["total_expected"]} Files</div></div>',
             unsafe_allow_html=True,
         )
-    with m3:
+    with b3:
         st.markdown(
-            f'<div class="stat-pill"><div class="stat-label">Resolution Preset</div><div class="stat-value">{size_option.split(" ")[0]}</div></div>',
+            f'<div class="bento-tile"><div class="bento-label">Target Size</div><div class="bento-value">{size_option.split(" ")[0]}</div></div>',
             unsafe_allow_html=True,
         )
 
     st.write("")
-    st.download_button(
-        label=f"⬇️ Download {result['zip_name']}",
-        data=result["zip_bytes"],
-        file_name=result["zip_name"],
-        mime="application/zip",
-        type="primary",
-    )
+    dl_col, _ = st.columns([1.6, 3.4])
+    with dl_col:
+        st.download_button(
+            label=f"⬇️ Download {result['zip_name']}",
+            data=result["zip_bytes"],
+            file_name=result["zip_name"],
+            mime="application/zip",
+            type="primary",
+            use_container_width=True,
+        )
 
     if result.get("adjustments"):
-        st.info("Prompt auto-adjusted:\n- " + "\n- ".join(result["adjustments"]))
+        st.info("Smart Prompt Adjustments:\n- " + "\n- ".join(result["adjustments"]))
 
     if result["warnings"]:
-        st.warning("Manual review suggested:\n- " + "\n- ".join(result["warnings"]))
+        st.warning("Review Suggested:\n- " + "\n- ".join(result["warnings"]))
 
-    with st.expander("Execution Logs", expanded=False):
+    with st.expander("Pipeline Logs", expanded=False):
         for item in result["logs"]:
             st.write(f"• {item}")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
     if result["previews"]:
-        st.markdown('<div class="studio-card">', unsafe_allow_html=True)
-        st.markdown('<div class="card-title">Asset Preview Grid</div>', unsafe_allow_html=True)
+        st.markdown('<div class="glass-panel">', unsafe_allow_html=True)
+        st.markdown('<div class="section-eyebrow">03 • Visual Asset Gallery</div>', unsafe_allow_html=True)
         cols = st.columns(4)
         for idx, (fname, img_bytes) in enumerate(result["previews"]):
             with cols[idx % 4]:
