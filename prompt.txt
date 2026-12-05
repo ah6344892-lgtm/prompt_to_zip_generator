@@ -1,0 +1,13 @@
+Use web search and Python to find and download real, high-resolution, authentic photographs from the internet for the South America All-Stars football comparison pack. Strictly use real photos only (no AI-generated images, no collages, no watermarks, no duplicates). Verify that each downloaded portrait shows the exact requested football player clearly with a sharp, front-facing close-up or bust/chest-up view.
+
+Create a clean working directory, save the files with the exact names listed below, verify every file is non-empty and valid, and package all 7 files into a ZIP archive named `Right_South_America_All_Stars.zip`:
+
+1. `rght.png` — Official South America / CONMEBOL football emblem or logo on a clean, clear background.
+2. `rght (1).jpg` — Lionel Messi (real front-facing close-up or bust portrait).
+3. `rght (2).jpg` — Vinícius Júnior (real front-facing close-up or bust portrait).
+4. `rght (3).jpg` — Neymar Jr (real front-facing close-up or bust portrait).
+5. `rght (4).jpg` — Lautaro Martínez (real front-facing close-up or bust portrait).
+6. `rght (5).jpg` — Federico Valverde (real front-facing close-up or bust portrait).
+7. `rght (6).jpg` — Alisson Becker (real front-facing close-up or bust portrait).
+
+Double-check all 7 filenames (`rght.png` and `rght (1).jpg` through `rght (6).jpg`), confirm 100% player identity accuracy and zero duplicate photos, and provide the downloadable `Right_South_America_All_Stars.zip` file.
