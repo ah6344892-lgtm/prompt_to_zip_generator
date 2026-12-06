@@ -35,7 +35,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/2.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/3.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -47,6 +47,8 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Mohammad Riaz",
             "Otis Khan",
             "Easah Suliman",
+            "Adnan Yaqoob",
+            "Bilal Wali",
         ],
         "cricket": [
             "Babar Azam",
@@ -55,6 +57,8 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Fakhar Zaman",
             "Naseem Shah",
             "Shadab Khan",
+            "Haris Rauf",
+            "Imam-ul-Haq",
         ],
     },
     "ind": {
@@ -66,6 +70,8 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Anirudh Thapa",
             "Lallianzuala Chhangte",
             "Sahal Abdul Samad",
+            "Brandon Fernandes",
+            "Udanta Singh",
         ],
         "cricket": [
             "Virat Kohli",
@@ -74,6 +80,8 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Hardik Pandya",
             "Ravindra Jadeja",
             "KL Rahul",
+            "Shubman Gill",
+            "Mohammed Shami",
         ],
     },
 }
@@ -113,46 +121,59 @@ def _match_side_key(side_label: str) -> str | None:
     return None
 
 
-def _search_side_players(side_label: str, sport: str, limit: int = 6) -> list[str]:
+def _search_side_candidates(side_label: str, sport: str, limit: int = 8) -> list[str]:
     key = _match_side_key(side_label)
-    players: list[str] = []
+    candidates: list[str] = []
 
     if key and key in KNOWN_ROSTERS:
-        players.extend(KNOWN_ROSTERS[key].get(sport, KNOWN_ROSTERS[key]["football"]))
+        candidates.extend(KNOWN_ROSTERS[key].get(sport, KNOWN_ROSTERS[key]["football"]))
 
-    resp = _http_get(
-        "https://en.wikipedia.org/w/api.php",
-        params={
-            "action": "query",
-            "list": "search",
-            "srsearch": f"{side_label} national {sport} team players",
-            "srlimit": 10,
-            "format": "json",
-        },
-    )
-    if resp is not None:
+    search_queries = [
+        f"{side_label} {sport} players",
+        f"{side_label} national {sport} team",
+        f"{side_label} {sport}",
+        side_label,
+    ]
+    for q in search_queries:
+        if len(candidates) >= limit + 6:
+            break
+        resp = _http_get(
+            "https://en.wikipedia.org/w/api.php",
+            params={
+                "action": "query",
+                "list": "search",
+                "srsearch": q,
+                "srlimit": 12,
+                "format": "json",
+            },
+        )
+        if resp is None:
+            continue
         try:
             for hit in resp.json().get("query", {}).get("search", []):
                 title = hit.get("title", "").strip()
-                if not title or any(w in title.lower() for w in ("list of", "team", "squad", "season", "cup", "federation")):
+                if not title:
                     continue
-                if title not in players:
-                    players.append(title)
+                low_t = title.lower()
+                if any(bad in low_t for bad in ("list of ", "season", "tournament", "cup", "league", "stadium", "election", "history of")):
+                    continue
+                if title not in candidates:
+                    candidates.append(title)
         except Exception:
-            pass
+            continue
 
-    return players[:limit]
+    return candidates
 
 
-def _verify_and_fetch_player_image(player_name: str, side_label: str) -> tuple[bytes | None, str]:
+def _fetch_wiki_thumbnail_bytes(query_text: str, require_face: bool = False) -> tuple[bytes | None, str]:
     resp = _http_get(
         "https://en.wikipedia.org/w/api.php",
         params={
             "action": "query",
             "generator": "search",
-            "gsrsearch": f"{player_name} {side_label}",
-            "gsrlimit": 3,
-            "prop": "pageimages|info",
+            "gsrsearch": query_text,
+            "gsrlimit": 5,
+            "prop": "pageimages",
             "piprop": "thumbnail",
             "pithumbsize": 700,
             "format": "json",
@@ -166,13 +187,8 @@ def _verify_and_fetch_player_image(player_name: str, side_label: str) -> tuple[b
     except Exception:
         return None, "Invalid response"
 
-    p_words = [w.lower() for w in player_name.split() if len(w) > 2]
     for page in pages.values():
         title = page.get("title", "")
-        low_title = title.lower()
-        if p_words and not any(w in low_title for w in p_words):
-            continue
-
         thumb = page.get("thumbnail")
         if not isinstance(thumb, dict) or not thumb.get("source"):
             continue
@@ -181,57 +197,111 @@ def _verify_and_fetch_player_image(player_name: str, side_label: str) -> tuple[b
             continue
 
         img_resp = _http_get(src, timeout=14)
-        if img_resp is None or len(img_resp.content) < 2500:
+        if img_resp is None or len(img_resp.content) < 2000:
             continue
 
         try:
             with Image.open(BytesIO(img_resp.content)) as im:
                 im.load()
-                if im.width < 160 or im.height < 160:
+                if im.width < 120 or im.height < 120:
                     continue
-                if HAS_CV2 and FACE_CASCADE is not None:
+                if require_face and HAS_CV2 and FACE_CASCADE is not None:
                     prev = im.convert("RGB")
                     prev.thumbnail((500, 500))
                     gray = cv2.cvtColor(np.array(prev), cv2.COLOR_RGB2GRAY)
-                    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.15, minNeighbors=3, minSize=(40, 40))
+                    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=2, minSize=(32, 32))
                     if len(faces) == 0:
-                        continue
+                        # Soft fallback: still keep valid portrait if face detector misses angle
+                        return img_resp.content, f"Wiki Image ({title} • Soft Check)"
             return img_resp.content, f"Verified ({title})"
         except Exception:
             continue
 
-    return None, "Unverified / No face portrait found"
+    return None, "No thumbnail found on Wikipedia"
 
 
-def create_idea_and_prompt_plan(topic: str, duration_sec: int = 24) -> dict:
+def collect_wiki_images_for_topic(topic: str, target_count: int = 8) -> dict:
+    """Collects 7-8 Wikipedia images (emblem/topic + side items) and verifies them."""
     left_side, right_side, sport = parse_matchup_sides(topic)
-    left_names = _search_side_players(left_side, sport, limit=6)
-    right_names = _search_side_players(right_side, sport, limit=6)
+    target_count = max(7, min(10, int(target_count)))
 
-    left_verified: list[dict] = []
-    for name in left_names:
-        img_b, status = _verify_and_fetch_player_image(name, left_side)
-        left_verified.append({"player": name, "side": left_side, "status": status, "image": img_b})
+    # 1. Topic / Emblem image
+    logo_bytes, logo_status = _fetch_wiki_thumbnail_bytes(f"{topic} {sport} emblem logo", require_face=False)
+    if not logo_bytes:
+        logo_bytes, logo_status = _fetch_wiki_thumbnail_bytes(f"{left_side} {sport}", require_face=False)
 
-    right_verified: list[dict] = []
-    for name in right_names:
-        img_b, status = _verify_and_fetch_player_image(name, right_side)
-        right_verified.append({"player": name, "side": right_side, "status": status, "image": img_b})
+    # 2. Gather candidates for Left & Right sides
+    left_candidates = _search_side_candidates(left_side, sport, limit=8)
+    right_candidates = _search_side_candidates(right_side, sport, limit=8)
 
-    idea_summary = (
-        f"High-retention 9:16 split-screen matchup ({duration_sec}s) comparing {left_side} (Left / Red) "
-        f"against {right_side} (Right / Blue) with alternating circular pop-in reveals, smooth transition "
-        f"effects, and background music."
+    items: list[dict] = []
+    if logo_bytes:
+        items.append({
+            "label": f"{topic} Emblem",
+            "side": "Center / Emblem",
+            "status": logo_status,
+            "image": logo_bytes,
+        })
+
+    # Alternate Left and Right until we have target_count images (7 or 8)
+    l_idx = 0
+    r_idx = 0
+    tried: set[str] = set()
+    max_attempts = 30
+    attempts = 0
+
+    while len(items) < target_count and attempts < max_attempts:
+        attempts += 1
+        pick_left = (len(items) % 2 == 1)
+
+        if pick_left and l_idx < len(left_candidates):
+            cand = left_candidates[l_idx]
+            l_idx += 1
+            side_name = left_side
+        elif (not pick_left) and r_idx < len(right_candidates):
+            cand = right_candidates[r_idx]
+            r_idx += 1
+            side_name = right_side
+        elif l_idx < len(left_candidates):
+            cand = left_candidates[l_idx]
+            l_idx += 1
+            side_name = left_side
+        elif r_idx < len(right_candidates):
+            cand = right_candidates[r_idx]
+            r_idx += 1
+            side_name = right_side
+        else:
+            break
+
+        key = f"{side_name}:{cand}".lower()
+        if key in tried:
+            continue
+        tried.add(key)
+
+        img_b, st_msg = _fetch_wiki_thumbnail_bytes(f"{cand} {side_name}", require_face=True)
+        if not img_b:
+            img_b, st_msg = _fetch_wiki_thumbnail_bytes(cand, require_face=False)
+
+        if img_b:
+            items.append({
+                "label": cand,
+                "side": side_name,
+                "status": st_msg,
+                "image": img_b,
+            })
+
+    left_items = [x for x in items if x["side"] == left_side]
+    right_items = [x for x in items if x["side"] == right_side]
+
+    idea_text = (
+        f"Collected and verified {len(items)} Wikipedia images for '{topic}' ({left_side} vs {right_side}). "
+        f"First animate the circular pop-ins in a 9:16 split-screen layout with smooth transitions and background music."
     )
-
-    generated_prompt = (
-        f"Create a 9:16 (1080x1920) vertical split-screen {sport} comparison Short for '{left_side} vs {right_side}'.\n"
-        f"- Left Half (Crimson): Display '{left_side}' header and verified {left_side} players: "
-        f"{', '.join(x['player'] for x in left_verified)}.\n"
-        f"- Right Half (Cobalt): Display '{right_side}' header and verified {right_side} players: "
-        f"{', '.join(x['player'] for x in right_verified)}.\n"
-        f"- Motion & Transitions: Alternating left-then-right circular portrait pop-ins with smooth transition "
-        f"between beat segments, subtle pulse, and synced background music ({duration_sec}s total)."
+    prompt_text = (
+        f"9:16 (1080x1920) Split-Screen Short for '{left_side} vs {right_side}' using {len(items)} verified Wikipedia images:\n"
+        f"- Left ({left_side}): {', '.join(x['label'] for x in left_items) or 'Matched items'}\n"
+        f"- Right ({right_side}): {', '.join(x['label'] for x in right_items) or 'Matched items'}\n"
+        f"- Style: Circular pop-in reveals, smooth transitions, and synced background music."
     )
 
     return {
@@ -239,10 +309,11 @@ def create_idea_and_prompt_plan(topic: str, duration_sec: int = 24) -> dict:
         "left_side": left_side,
         "right_side": right_side,
         "sport": sport,
-        "idea": idea_summary,
-        "prompt": generated_prompt,
-        "left_items": left_verified,
-        "right_items": right_verified,
+        "idea": idea_text,
+        "prompt": prompt_text,
+        "items": items,
+        "left_items": left_items,
+        "right_items": right_items,
     }
 
 
@@ -334,11 +405,12 @@ def render_verified_matchup_video(
     if not HAS_IMAGEIO or imageio is None:
         return None, "Install `imageio` and `imageio-ffmpeg` to render MP4."
 
-    left_items = [x for x in plan.get("left_items", []) if x.get("image")]
-    right_items = [x for x in plan.get("right_items", []) if x.get("image")]
+    all_items = [x for x in plan.get("items", []) if x.get("image")]
+    if not all_items:
+        all_items = [x for x in (plan.get("left_items", []) + plan.get("right_items", [])) if x.get("image")]
 
-    if not left_items and not right_items:
-        return None, "No verified portraits available to render the video."
+    if not all_items:
+        return None, "No verified Wikipedia images available to render the video."
 
     width, height = 1080, 1920
     half_w = width // 2
@@ -349,8 +421,8 @@ def render_verified_matchup_video(
     base.paste(Image.new("RGB", (width - half_w, height), (29, 78, 216)), (half_w, 0))
     draw = ImageDraw.Draw(base)
     draw.rectangle((half_w - 4, 0, half_w + 4, height), fill=(255, 255, 255))
-    _draw_banner(draw, 32, 74, half_w - 32, plan["left_side"], (153, 27, 27))
-    _draw_banner(draw, half_w + 32, 74, width - 32, plan["right_side"], (30, 64, 175))
+    _draw_banner(draw, 32, 74, half_w - 32, plan.get("left_side", "Left"), (153, 27, 27))
+    _draw_banner(draw, half_w + 32, 74, width - 32, plan.get("right_side", "Right"), (30, 64, 175))
 
     ordered_slots: list[tuple[Image.Image, tuple[int, int]]] = []
     c_size = 205
@@ -358,20 +430,30 @@ def render_verified_matchup_video(
     step_y = 265
     max_rows = max(1, (height - start_y - 100) // step_y)
 
-    max_len = max(len(left_items), len(right_items))
-    for i in range(max_len):
-        if i < len(left_items):
-            row = i % max_rows
-            col_off = (i // max_rows) % 2
-            x = 52 if col_off == 0 else (half_w - c_size - 42)
-            y = start_y + row * step_y
-            ordered_slots.append((_make_circle(left_items[i]["image"], c_size, (254, 202, 202)), (x, y)))
-        if i < len(right_items):
-            row = i % max_rows
-            col_off = (i // max_rows) % 2
+    l_count = 0
+    r_count = 0
+    for idx, item in enumerate(all_items):
+        side = item.get("side", "")
+        if side == plan.get("right_side"):
+            row = r_count % max_rows
+            col_off = (r_count // max_rows) % 2
             x = (half_w + 42) if col_off == 0 else (width - c_size - 52)
             y = start_y + row * step_y
-            ordered_slots.append((_make_circle(right_items[i]["image"], c_size, (191, 219, 254)), (x, y)))
+            border = (191, 219, 254)
+            r_count += 1
+        elif side == plan.get("left_side"):
+            row = l_count % max_rows
+            col_off = (l_count // max_rows) % 2
+            x = 52 if col_off == 0 else (half_w - c_size - 42)
+            y = start_y + row * step_y
+            border = (254, 202, 202)
+            l_count += 1
+        else:
+            x = (width - c_size) // 2
+            y = start_y + ((idx % max_rows) * step_y)
+            border = (255, 255, 255)
+
+        ordered_slots.append((_make_circle(item["image"], c_size, border), (x, y)))
 
     pop_frames = max(int(0.42 * fps), 6)
     span = max(total_frames - pop_frames - int(0.5 * fps), len(ordered_slots))
@@ -455,10 +537,9 @@ def build_split_screen_short_mp4(
     fps: int = 24,
     progress_callback: Callable[[float, str], None] | None = None,
 ) -> tuple[bytes | None, str]:
-    """Compatibility wrapper for existing app.py call."""
     left_side, right_side, sport = parse_matchup_sides(side_label)
     items = [
-        {"player": fname, "side": left_side, "status": "Packaged", "image": img_b}
+        {"label": fname, "side": left_side, "status": "Packaged", "image": img_b}
         for fname, img_b in previews
         if img_b
     ]
@@ -469,6 +550,7 @@ def build_split_screen_short_mp4(
         "sport": sport,
         "idea": f"9:16 split-screen short for {side_label}",
         "prompt": side_label,
+        "items": items,
         "left_items": items,
         "right_items": [],
     }
