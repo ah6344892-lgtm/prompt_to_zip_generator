@@ -1,19 +1,29 @@
+from __future__ import annotations
+
 import streamlit as st
+
+import pro_timeline_editor as timeline_editor
 import video_short_builder as vbuilder
 
-st.title("Topic-to-9:16 Pro Video Studio")
+st.set_page_config(
+    page_title="Universal 9:16 Pro Video Studio",
+    page_icon="🎬",
+    layout="wide",
+)
+
+st.title("Universal 9:16 Pro Video Studio")
 st.caption(
-    "Pro 9:16 studio: search external tracks, load direct audio URLs, or upload your own audio; "
-    "switch saved session tracks, edit slots freely, and watch in a framed 9:16 cinema player."
+    "Build any 9:16 short style — Versus Split, Top List Countdown, Story Montage, or Spotlight Showcase — "
+    "with the Pro Timeline Editor, custom scenes, external music mixing, and cinema preview."
 )
 
 PRESET_TOPICS = [
     "Custom Topic...",
     "Europe vs South America",
+    "Top 7 Wonders of the World",
+    "Golden Age Story Montage",
     "PAK vs IND",
-    "Argentina vs Brazil",
-    "Real Madrid vs Barcelona",
-    "England vs France",
+    "Luxury Supercars Showcase",
 ]
 
 DRAMATIC_MUSIC_QUERIES = [
@@ -23,59 +33,62 @@ DRAMATIC_MUSIC_QUERIES = [
     "intense sports anthem",
 ]
 
-if "video_plan" not in st.session_state:
-    st.session_state.video_plan = None
-if "video_mp4" not in st.session_state:
+
+def _init_studio_state() -> None:
+    defaults = {
+        "video_plan": None,
+        "video_mp4": None,
+        "video_music_note": "",
+        "editor_nonce": 0,
+        "topic_input": "",
+        "ext_music_results": [],
+        "fetched_track_bytes": None,
+        "fetched_track_meta": None,
+        "saved_session_tracks": [],
+        "music_query_input": DRAMATIC_MUSIC_QUERIES[0],
+        "last_render_mode": "Spotlight Showcase",
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+
+_init_studio_state()
+
+
+def _mark_dirty() -> None:
     st.session_state.video_mp4 = None
-if "video_music_note" not in st.session_state:
-    st.session_state.video_music_note = ""
-if "editor_nonce" not in st.session_state:
-    st.session_state.editor_nonce = 0
-if "topic_input" not in st.session_state:
-    st.session_state.topic_input = ""
-if "ext_music_results" not in st.session_state:
-    st.session_state.ext_music_results = []
-if "fetched_track_bytes" not in st.session_state:
-    st.session_state.fetched_track_bytes = None
-if "fetched_track_meta" not in st.session_state:
-    st.session_state.fetched_track_meta = None
-if "saved_session_tracks" not in st.session_state:
-    st.session_state.saved_session_tracks = []
-if "music_query_input" not in st.session_state:
-    st.session_state.music_query_input = DRAMATIC_MUSIC_QUERIES[0]
 
 
-def _register_loaded_track(data: bytes, title: str, source: str, ext: str):
+def _register_loaded_track(data: bytes, title: str, source: str, ext: str) -> None:
     st.session_state.fetched_track_bytes = data
     meta = {"title": title, "source": source, "ext": ext}
     st.session_state.fetched_track_meta = meta
     st.session_state.video_mp4 = None
 
-    existing = [t for t in st.session_state.saved_session_tracks if t.get("title") == title and t.get("source") == source]
+    existing = [
+        t
+        for t in st.session_state.saved_session_tracks
+        if t.get("title") == title and t.get("source") == source
+    ]
     if not existing:
         st.session_state.saved_session_tracks.append({"bytes": data, "meta": meta})
         st.session_state.saved_session_tracks = st.session_state.saved_session_tracks[-8:]
 
 
-def _on_preset_change():
+def _on_preset_change() -> None:
     chosen = st.session_state.get("preset_selector", "Custom Topic...")
     if chosen != "Custom Topic...":
         st.session_state.topic_input = chosen
 
 
-def _on_music_vibe_change():
+def _on_music_vibe_change() -> None:
     chosen_q = st.session_state.get("music_vibe_selector", "")
     if chosen_q:
         st.session_state.music_query_input = chosen_q
 
 
-def _sync_sides(plan: dict):
-    items = plan.get("items", [])
-    plan["left_items"] = [x for x in items if x.get("side") == "Left"]
-    plan["right_items"] = [x for x in items if x.get("side") == "Right"]
-
-
-def _reset_studio():
+def _reset_studio() -> None:
     st.session_state.video_plan = None
     st.session_state.video_mp4 = None
     st.session_state.video_music_note = ""
@@ -120,7 +133,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-p_col, t_col, n_col, rst_col = st.columns([1.15, 1.9, 0.9, 0.75])
+# 1. Top Brief & Format Bar
+p_col, t_col, mode_col, n_col, rst_col = st.columns([1.05, 1.75, 1.15, 0.8, 0.7])
 with p_col:
     st.selectbox(
         "Quick Preset",
@@ -131,16 +145,22 @@ with p_col:
     )
 with t_col:
     topic = st.text_input(
-        "Matchup Topic",
+        "Video Topic / Title",
         key="topic_input",
-        placeholder="e.g., Europe vs South America",
+        placeholder="Any topic: Europe vs South America, Top 7 Wonders, Morning Story...",
+    )
+with mode_col:
+    requested_mode = st.selectbox(
+        "Video Format",
+        options=vbuilder.VIDEO_MODES,
+        index=0,
     )
 with n_col:
     images_per_side = st.selectbox(
-        "Images / Side",
+        "Count / Side",
         options=[7, 8, 6, 5],
         index=0,
-        format_func=lambda n: f"{n} / Side",
+        format_func=lambda n: f"{n}",
     )
 with rst_col:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
@@ -148,32 +168,32 @@ with rst_col:
         _reset_studio()
         st.rerun()
 
+# 2. Global Cinema & Look Controls
 c1, c2, c3, c4 = st.columns(4)
 with c1:
-    duration_sec = st.selectbox("Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec")
+    duration_sec = st.selectbox(
+        "Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec"
+    )
 with c2:
     transition_style = st.selectbox(
-        "Transition Effect", options=["Smooth Wipe", "Crossfade", "Slide Reveal"], index=0
+        "Default Transition", options=vbuilder.TRANSITION_STYLES, index=0
     )
 with c3:
     visual_filter = st.selectbox(
-        "Color Filter",
-        options=["Vibrant Punch", "Crisp Contrast", "Noir Studio", "Natural"],
-        index=0,
+        "Master Color Grade", options=vbuilder.VISUAL_FILTERS, index=0
     )
 with c4:
     accent_color = st.selectbox(
-        "Accent Trim",
-        options=["Gold", "Crimson", "Cobalt", "Emerald"],
-        index=0,
+        "Accent Trim", options=list(vbuilder.ACCENT_PALETTES.keys()), index=0
     )
 
 e_col1, e_col2 = st.columns(2)
 with e_col1:
-    show_ranks = st.checkbox("Show Rank Badges (#1, #2...)", value=True)
+    show_ranks = st.checkbox("Show Rank / Scene Badges (#1, #2...)", value=True)
 with e_col2:
-    show_labels = st.checkbox("Show Name Tags", value=True)
+    show_labels = st.checkbox("Show Scene Headlines & Subtitles", value=True)
 
+# 3. External Music & Audio Mixing
 st.markdown("### External Music & Audio Mixing")
 m_mode_col, m_vol_col, m_loop_col = st.columns([1.4, 1.2, 0.7])
 with m_mode_col:
@@ -199,7 +219,7 @@ elif music_mode == "Direct Audio URL":
     with u_col1:
         direct_audio_url = st.text_input(
             "Direct Audio File URL",
-            placeholder="https://example.com/dramatic-beat.mp3",
+            placeholder="https://example.com/background-beat.mp3",
             key="direct_audio_url_input",
         )
     with u_col2:
@@ -216,7 +236,7 @@ else:
     s_col1, s_col2, s_col3 = st.columns([1.25, 1.75, 0.9])
     with s_col1:
         st.selectbox(
-            "Dramatic Vibe",
+            "Audio Vibe",
             options=DRAMATIC_MUSIC_QUERIES,
             index=0,
             key="music_vibe_selector",
@@ -226,7 +246,7 @@ else:
         st.text_input(
             "Search External Music",
             key="music_query_input",
-            placeholder="e.g., dark dramatic synth beat, intense rhythm...",
+            placeholder="e.g., dark dramatic synth beat, acoustic story...",
         )
     with s_col3:
         st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
@@ -284,196 +304,79 @@ if music_mode != "Upload Custom Audio" and st.session_state.saved_session_tracks
 
 if music_mode != "Upload Custom Audio" and st.session_state.fetched_track_bytes:
     t_meta = st.session_state.fetched_track_meta or {}
-    st.caption(f"🎧 Active Track: **{t_meta.get('title', 'Track')}** ({t_meta.get('source', 'External')})")
+    st.caption(
+        f"🎧 Active Track: **{t_meta.get('title', 'Track')}** ({t_meta.get('source', 'External')})"
+    )
     st.audio(
         st.session_state.fetched_track_bytes,
         format=f"audio/{(t_meta.get('ext') or '.mp3').lstrip('.')}",
     )
 
-if st.button("1. Fetch Fresh Unique Images", type="primary"):
-    if not topic.strip():
-        st.error("Please enter or select a topic first.")
-    else:
-        with st.spinner(f"Fetching fresh unique images ({images_per_side} per side)..."):
-            st.session_state.video_plan = vbuilder.collect_sixteen_wiki_images(
-                topic=topic.strip(),
-                per_side=int(images_per_side),
-            )
-            st.session_state.video_mp4 = None
-            st.session_state.video_music_note = ""
-            st.session_state.editor_nonce += 1
+# 4. Step 1: Build Scene Plan or Start Blank Pro Timeline
+b_step1, b_blank = st.columns([1.6, 1.0])
+with b_step1:
+    if st.button("1. Build Scene Plan & Fetch Images", type="primary", use_container_width=True):
+        if not topic.strip():
+            st.error("Please enter or select a topic first.")
+        else:
+            with st.spinner("Building 9:16 scene plan and fetching fresh unique images..."):
+                built = vbuilder.build_universal_scene_plan(
+                    topic=topic.strip(),
+                    per_side=int(images_per_side),
+                    requested_mode=requested_mode,
+                )
+                st.session_state.video_plan = built
+                st.session_state.last_render_mode = built.get("mode", "Spotlight Showcase")
+                st.session_state.video_mp4 = None
+                st.session_state.video_music_note = ""
+                st.session_state.editor_nonce += 1
+with b_blank:
+    if st.button("Start Blank Pro Timeline", use_container_width=True):
+        chosen_mode = vbuilder.detect_video_mode(topic.strip() or "Custom Short", requested_mode)
+        left_s, right_s, sp = vbuilder.parse_matchup_sides(topic.strip() or "Side A vs Side B")
+        blank_proj = vbuilder.StudioProjectState(
+            topic=(topic.strip() or "Custom 9:16 Project"),
+            mode=chosen_mode,
+            left_side=left_s,
+            right_side=right_s,
+            sport=sp,
+            idea="Blank Pro Timeline initialized. Add scenes and images in the editor below.",
+            prompt=f"9:16 (1080x1920) [{chosen_mode}] custom timeline",
+            items=[],
+        )
+        st.session_state.video_plan = blank_proj.to_dict()
+        st.session_state.last_render_mode = chosen_mode
+        st.session_state.video_mp4 = None
+        st.session_state.editor_nonce += 1
+        st.rerun()
 
 plan = st.session_state.video_plan
 if plan is not None:
-    _sync_sides(plan)
-    items = plan.get("items", [])
+    proj_obj = vbuilder.StudioProjectState.from_dict(plan)
+    proj_obj.sync_sides()
+    plan.clear()
+    plan.update(proj_obj.to_dict())
 
-    st.subheader("Idea & Prompt Plan")
-    st.info(plan["idea"])
-    st.text_area("Generated Video Prompt", value=plan["prompt"], height=105)
+    active_mode = plan.get("mode", "Spotlight Showcase")
+    st.session_state.last_render_mode = active_mode
 
-    with st.expander("Add Custom Image Slot (Left or Right)"):
-        add_c1, add_c2, add_c3 = st.columns([1.4, 1.0, 1.6])
-        with add_c1:
-            custom_name = st.text_input("Player / Item Name", placeholder="e.g., Custom Star", key="custom_img_name")
-        with add_c2:
-            custom_side = st.selectbox("Target Side", options=["Left", "Right"], index=0, key="custom_img_side")
-        with add_c3:
-            custom_upload = st.file_uploader(
-                "Upload Image",
-                type=["png", "jpg", "jpeg", "webp"],
-                key=f"custom_add_uploader_{st.session_state.editor_nonce}",
-            )
-        if custom_upload is not None and st.button("Append Custom Image", key="append_custom_btn"):
-            raw_c = custom_upload.getvalue()
-            clean_lbl = custom_name.strip() or custom_upload.name.rsplit(".", 1)[0]
-            items.append(
-                {
-                    "label": clean_lbl,
-                    "side": custom_side,
-                    "status": f"Custom ({custom_upload.name})",
-                    "image": raw_c,
-                    "sig": vbuilder._image_signature(raw_c),
-                    "selected": True,
-                }
-            )
-            st.session_state.video_mp4 = None
-            st.session_state.editor_nonce += 1
-            _sync_sides(plan)
-            st.rerun()
+    st.subheader(f"Scene Plan • Mode: `{active_mode}`")
+    st.info(plan.get("idea", ""))
+    st.text_area("Generated Video Prompt", value=plan.get("prompt", ""), height=95)
 
-    selected_total = sum(1 for x in items if x.get("selected", True))
-    st.subheader(
-        f"Image Selection & Editor ({selected_total} Selected / {len(items)} Total • "
-        f"{len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
+    # 5. Pro Timeline & Scene Editor
+    timeline_editor.render_pro_timeline_editor(
+        plan=plan,
+        active_mode=active_mode,
+        images_per_side=int(images_per_side),
+        duration_sec=int(duration_sec),
+        accent_color=accent_color,
+        nonce=int(st.session_state.editor_nonce),
+        on_mutated=_mark_dirty,
     )
 
-    bulk_c1, bulk_c2, bulk_c3, f_col1, f_col2 = st.columns([0.85, 0.95, 1.0, 0.95, 1.25])
-    with bulk_c1:
-        if st.button("Select All", use_container_width=True):
-            for it in items:
-                it["selected"] = True
-            st.session_state.video_mp4 = None
-            st.rerun()
-    with bulk_c2:
-        if st.button(f"Top {images_per_side}/Side", use_container_width=True):
-            l_seen = 0
-            r_seen = 0
-            for it in items:
-                if it.get("side") == "Left":
-                    it["selected"] = l_seen < int(images_per_side)
-                    l_seen += 1
-                else:
-                    it["selected"] = r_seen < int(images_per_side)
-                    r_seen += 1
-            st.session_state.video_mp4 = None
-            st.rerun()
-    with bulk_c3:
-        if st.button("Auto-Balance", use_container_width=True):
-            cap = int(images_per_side)
-            l_list = [x for x in items if x.get("side") == "Left"]
-            r_list = [x for x in items if x.get("side") == "Right"]
-            if len(l_list) > cap:
-                for extra in l_list[cap:]:
-                    extra["side"] = "Right"
-            if len(r_list) > cap:
-                for extra in r_list[cap:]:
-                    extra["side"] = "Left"
-            st.session_state.video_mp4 = None
-            st.session_state.editor_nonce += 1
-            _sync_sides(plan)
-            st.rerun()
-    with f_col1:
-        side_filter = st.selectbox("Side Filter", options=["All", "Left", "Right"], index=0)
-    with f_col2:
-        search_q = st.text_input("Search Name", placeholder="Filter by name...")
-
-    filtered_indexed: list[tuple[int, dict]] = []
-    for orig_idx, it in enumerate(items):
-        if side_filter != "All" and it.get("side") != side_filter:
-            continue
-        if search_q.strip() and search_q.strip().lower() not in it.get("label", "").lower():
-            continue
-        filtered_indexed.append((orig_idx, it))
-
-    nonce = st.session_state.editor_nonce
-    cols = st.columns(4)
-    removed_idx: int | None = None
-    swapped_idx: int | None = None
-    move_pair: tuple[int, int] | None = None
-
-    for disp_pos, (orig_idx, item) in enumerate(filtered_indexed):
-        with cols[disp_pos % 4]:
-            st.image(item["image"], caption=f"{item['label']} [{item['side']}]", use_container_width=True)
-
-            checked = st.checkbox(
-                "Use in Video",
-                value=bool(item.get("selected", True)),
-                key=f"sel_img_{nonce}_{orig_idx}",
-            )
-            if checked != bool(item.get("selected", True)):
-                item["selected"] = checked
-                st.session_state.video_mp4 = None
-
-            st.caption(f"✅ {item['status']}")
-
-            replacement = st.file_uploader(
-                f"Replace #{orig_idx + 1}",
-                type=["png", "jpg", "jpeg", "webp"],
-                key=f"replace_img_{nonce}_{orig_idx}",
-                label_visibility="collapsed",
-            )
-            if replacement is not None:
-                raw_rep = replacement.getvalue()
-                item["image"] = raw_rep
-                item["sig"] = vbuilder._image_signature(raw_rep)
-                item["selected"] = True
-                item["status"] = f"Replaced ({replacement.name})"
-                st.session_state.video_mp4 = None
-                _sync_sides(plan)
-                st.rerun()
-
-            m1, m2 = st.columns(2)
-            with m1:
-                if st.button("↑ Up", key=f"up_img_{nonce}_{orig_idx}", disabled=(orig_idx == 0), use_container_width=True):
-                    move_pair = (orig_idx, orig_idx - 1)
-            with m2:
-                if st.button("↓ Down", key=f"dn_img_{nonce}_{orig_idx}", disabled=(orig_idx >= len(items) - 1), use_container_width=True):
-                    move_pair = (orig_idx, orig_idx + 1)
-
-            b1, b2 = st.columns(2)
-            with b1:
-                target_side = "Right" if item.get("side") == "Left" else "Left"
-                if st.button(f"→ {target_side}", key=f"side_img_{nonce}_{orig_idx}", use_container_width=True):
-                    swapped_idx = orig_idx
-            with b2:
-                if st.button("Remove", key=f"remove_img_{nonce}_{orig_idx}", use_container_width=True):
-                    removed_idx = orig_idx
-
-    if move_pair is not None:
-        a, b = move_pair
-        items[a], items[b] = items[b], items[a]
-        st.session_state.video_mp4 = None
-        st.session_state.editor_nonce += 1
-        _sync_sides(plan)
-        st.rerun()
-
-    if swapped_idx is not None and 0 <= swapped_idx < len(items):
-        cur_s = items[swapped_idx].get("side", "Left")
-        items[swapped_idx]["side"] = "Right" if cur_s == "Left" else "Left"
-        st.session_state.video_mp4 = None
-        st.session_state.editor_nonce += 1
-        _sync_sides(plan)
-        st.rerun()
-
-    if removed_idx is not None and 0 <= removed_idx < len(items):
-        items.pop(removed_idx)
-        st.session_state.video_mp4 = None
-        st.session_state.editor_nonce += 1
-        _sync_sides(plan)
-        st.rerun()
-
-    if st.button("2. Render Pro 9:16 Short", type="primary"):
+    # 6. Step 2: Render Final 9:16 MP4
+    if st.button("2. Render Universal 9:16 Video", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
 
         m_bytes: bytes | None = None
@@ -494,7 +397,7 @@ if plan is not None:
             m_ext = t_meta.get("ext") or ".mp3"
             m_label = f"{t_meta.get('source', 'External')}: {t_meta.get('title', 'Track')[:32]}"
 
-        mp4_out, m_note = vbuilder.render_verified_matchup_video(
+        mp4_out, m_note = vbuilder.render_universal_short_video(
             plan=plan,
             transition_style=transition_style,
             visual_filter=visual_filter,
@@ -515,10 +418,12 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("Pro 9:16 MP4 rendered successfully.")
+            st.session_state.last_render_mode = active_mode
+            st.success("Universal 9:16 MP4 rendered successfully.")
         else:
             st.warning(m_note)
 
+# 7. Pro 9:16 Cinema Video Player & Metadata Export
 if st.session_state.video_mp4:
     st.subheader("Pro 9:16 Cinema Video Player")
     if st.session_state.video_music_note:
@@ -542,22 +447,22 @@ if st.session_state.video_mp4:
         st.markdown("### Production & Playback Inspector")
         c_m1, c_m2, c_m3 = st.columns(3)
         c_m1.metric("Duration", f"{duration_sec}s")
-        c_m2.metric("Images / Side", f"{images_per_side}")
+        c_m2.metric("Format", st.session_state.last_render_mode)
         c_m3.metric("File Size", f"{size_mb:.2f} MB")
 
-        st.write(f"• **Filter & Accent:** `{visual_filter}` • `{accent_color}`")
-        st.write(f"• **Transition:** `{transition_style}`")
+        st.write(f"• **Grade & Accent:** `{visual_filter}` • `{accent_color}`")
+        st.write(f"• **Default Transition:** `{transition_style}`")
         st.write(
-            f"• **Overlays:** Ranks `{'On' if show_ranks else 'Off'}` • Names `{'On' if show_labels else 'Off'}`"
+            f"• **Overlays:** Badges `{'On' if show_ranks else 'Off'}` • Captions `{'On' if show_labels else 'Off'}`"
         )
 
         st.markdown(
             f"""
             <div class="chapter-card">
-                <strong>Scene & Chapter Map ({duration_sec}s):</strong><br/>
-                • <b>00:00</b> — Side A Lineup Reveal<br/>
-                • <b>~{int(duration_sec * 0.42):02d}s</b> — Mid-Video Blur Callout<br/>
-                • <b>~{int(duration_sec * 0.54):02d}s</b> — Side B Rival Reveal & Finale Card
+                <strong>Timeline Playback ({duration_sec}s):</strong><br/>
+                • <b>00:00</b> — Opening Scenes, Motion & Framing<br/>
+                • <b>Mid</b> — Custom Scene Weights, Transitions & Callouts<br/>
+                • <b>End</b> — Closing Banner & Audio Fade-Out
             </div>
             """,
             unsafe_allow_html=True,
@@ -565,9 +470,9 @@ if st.session_state.video_mp4:
 
         st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
         st.download_button(
-            label="⬇ Download Pro 9:16 Short (.mp4)",
+            label="⬇ Download 9:16 Pro Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_cinema_short_9x16.mp4",
+            file_name="universal_pro_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
             use_container_width=True,
@@ -575,7 +480,8 @@ if st.session_state.video_mp4:
 
     if plan is not None:
         meta = vbuilder.build_shorts_metadata(plan)
-        with st.expander("Ready-to-Post Shorts Title, Description & Hashtags"):
+        with st.expander("Ready-to-Post Shorts Title, Description, Hashtags & Blueprint JSON"):
             st.text_input("Suggested Title", value=meta["title"])
             st.text_area("Suggested Description", value=meta["description"], height=120)
             st.text_input("Suggested Hashtags", value=meta["hashtags"])
+            st.code(vbuilder.serialize_project_json(plan)[:4000], language="json")
