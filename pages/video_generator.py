@@ -1,10 +1,10 @@
 import streamlit as st
 import video_short_builder as vbuilder
 
-st.title("Topic-to-9:16 Video Studio")
+st.title("Topic-to-9:16 Pro Video Studio")
 st.caption(
-    "Pro 9:16 studio: fetch unique images (default 7 per side), add custom images, "
-    "filter/reorder/replace slots, and render with face centering, finale card, and faded music."
+    "Next-level 9:16 studio: unique images per run (default 7 per side), smart face centering, "
+    "rank badges, custom image append, looped/faded music, and ready-to-post Shorts copy."
 )
 
 PRESET_TOPICS = [
@@ -40,7 +40,15 @@ def _sync_sides(plan: dict):
     plan["right_items"] = [x for x in items if x.get("side") == "Right"]
 
 
-p_col, t_col, n_col = st.columns([1.15, 2.0, 0.95])
+def _reset_studio():
+    st.session_state.video_plan = None
+    st.session_state.video_mp4 = None
+    st.session_state.video_music_note = ""
+    st.session_state.topic_input = ""
+    st.session_state.editor_nonce += 1
+
+
+p_col, t_col, n_col, rst_col = st.columns([1.15, 1.9, 0.9, 0.75])
 with p_col:
     st.selectbox(
         "Quick Preset",
@@ -57,11 +65,16 @@ with t_col:
     )
 with n_col:
     images_per_side = st.selectbox(
-        "Images Per Side",
+        "Images / Side",
         options=[7, 8, 6, 5],
         index=0,
         format_func=lambda n: f"{n} / Side",
     )
+with rst_col:
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+    if st.button("Reset", use_container_width=True):
+        _reset_studio()
+        st.rerun()
 
 c1, c2, c3, c4 = st.columns(4)
 with c1:
@@ -83,16 +96,22 @@ with c4:
         index=0,
     )
 
-m_col1, m_col2, m_col3 = st.columns([2.2, 1.0, 0.8])
+m_col1, m_col2, m_col3, m_col4 = st.columns([2.0, 0.9, 0.65, 0.65])
 with m_col1:
     music_file = st.file_uploader(
         "Upload Background Music (MP3 / WAV / OGG / M4A)",
         type=["mp3", "wav", "ogg", "m4a"],
     )
 with m_col2:
-    music_volume = st.slider("Music Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
+    music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
 with m_col3:
-    show_labels = st.checkbox("Name Tags", value=True)
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+    loop_music = st.checkbox("Loop", value=True)
+with m_col4:
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+    show_labels = st.checkbox("Names", value=True)
+
+show_ranks = st.checkbox("Show Rank Badges (#1, #2...)", value=True)
 
 if st.button("1. Fetch Fresh Unique Images", type="primary"):
     if not topic.strip():
@@ -152,7 +171,7 @@ if plan is not None:
         f"{len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
     )
 
-    bulk_c1, bulk_c2, f_col1, f_col2 = st.columns([0.9, 1.0, 1.0, 1.3])
+    bulk_c1, bulk_c2, bulk_c3, f_col1, f_col2 = st.columns([0.85, 0.95, 1.0, 0.95, 1.25])
     with bulk_c1:
         if st.button("Select All", use_container_width=True):
             for it in items:
@@ -160,7 +179,7 @@ if plan is not None:
             st.session_state.video_mp4 = None
             st.rerun()
     with bulk_c2:
-        if st.button(f"Select {images_per_side}/Side", use_container_width=True):
+        if st.button(f"Top {images_per_side}/Side", use_container_width=True):
             l_seen = 0
             r_seen = 0
             for it in items:
@@ -171,6 +190,21 @@ if plan is not None:
                     it["selected"] = r_seen < int(images_per_side)
                     r_seen += 1
             st.session_state.video_mp4 = None
+            st.rerun()
+    with bulk_c3:
+        if st.button("Auto-Balance", use_container_width=True):
+            cap = int(images_per_side)
+            l_list = [x for x in items if x.get("side") == "Left"]
+            r_list = [x for x in items if x.get("side") == "Right"]
+            if len(l_list) > cap:
+                for extra in l_list[cap:]:
+                    extra["side"] = "Right"
+            if len(r_list) > cap:
+                for extra in r_list[cap:]:
+                    extra["side"] = "Left"
+            st.session_state.video_mp4 = None
+            st.session_state.editor_nonce += 1
+            _sync_sides(plan)
             st.rerun()
     with f_col1:
         side_filter = st.selectbox("Side Filter", options=["All", "Left", "Right"], index=0)
@@ -262,7 +296,7 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render Pro 9:16 Short", type="primary"):
+    if st.button("2. Render Next-Level 9:16 Short", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = (
@@ -276,8 +310,10 @@ if plan is not None:
             visual_filter=visual_filter,
             accent_color=accent_color,
             show_labels=bool(show_labels),
+            show_ranks=bool(show_ranks),
             images_per_side=int(images_per_side),
             music_volume=float(music_volume),
+            loop_music=bool(loop_music),
             duration_sec=int(duration_sec),
             fps=24,
             custom_music_bytes=m_bytes,
@@ -310,7 +346,14 @@ if st.session_state.video_mp4:
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_pro_short_9x16.mp4",
+            file_name="matchup_nextlevel_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
         )
+
+    if plan is not None:
+        meta = vbuilder.build_shorts_metadata(plan)
+        with st.expander("Ready-to-Post Shorts Title, Description & Hashtags"):
+            st.text_input("Suggested Title", value=meta["title"])
+            st.text_area("Suggested Description", value=meta["description"], height=120)
+            st.text_input("Suggested Hashtags", value=meta["hashtags"])

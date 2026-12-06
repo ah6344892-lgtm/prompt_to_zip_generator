@@ -36,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/11.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/12.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -170,6 +170,28 @@ def parse_matchup_sides(topic: str) -> tuple[str, str, str]:
     return clean or "Left Side", "Right Side", sport
 
 
+def build_shorts_metadata(plan: dict) -> dict:
+    left_s = plan.get("left_side", "Left")
+    right_s = plan.get("right_side", "Right")
+    sport = plan.get("sport", "football")
+    left_names = [x.get("label", "") for x in plan.get("left_items", []) if x.get("selected", True)][:7]
+    right_names = [x.get("label", "") for x in plan.get("right_items", []) if x.get("selected", True)][:7]
+
+    clean_l = re.sub(r"[^A-Za-z0-9]", "", left_s) or "SideA"
+    clean_r = re.sub(r"[^A-Za-z0-9]", "", right_s) or "SideB"
+    clean_sp = "Cricket" if sport == "cricket" else "Football"
+
+    title = f"{left_s} vs {right_s} | Ultimate {clean_sp} Showdown #Shorts"
+    desc = (
+        f"🔥 {left_s} vs {right_s} — Who takes the crown?\n\n"
+        f"🔴 {left_s}: {', '.join(left_names) if left_names else 'Lineup'}\n"
+        f"🔵 {right_s}: {', '.join(right_names) if right_names else 'Lineup'}\n\n"
+        f"👇 Drop your pick in the comments and subscribe for more 9:16 matchups!"
+    )
+    tags = f"#{clean_l}Vs{clean_r} #{clean_l} #{clean_r} #{clean_sp}Shorts #Shorts #Comparison"
+    return {"title": title, "description": desc, "hashtags": tags}
+
+
 def _match_side_key(side_label: str) -> str | None:
     s = side_label.strip().lower()
     for key, info in KNOWN_ROSTERS.items():
@@ -261,7 +283,7 @@ def _fetch_unique_wiki_image(
             "gsrlimit": 8,
             "prop": "pageimages",
             "piprop": "thumbnail",
-            "pithumbsize": 700,
+            "pithumbsize": 760,
             "format": "json",
         },
     )
@@ -421,14 +443,14 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
 
     idea_text = (
         f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
-        f"{len(right_items)} Right [{right_side}]): unique images per run, smart face centering, "
-        f"zig-zag circular stack, mid-video blur callout, and faded uploaded music."
+        f"{len(right_items)} Right [{right_side}]): unique images per run, face-centered circles, "
+        f"zig-zag stack with rank pills, mid-video blur callout, and looped/faded background music."
     )
     prompt_text = (
         f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Editing: Selected unique images only, face-centered circles, blur callout, smooth audio fade."
+        f"- Production: Unique slots, smart face centering, blur callout, finale card, faded audio."
     )
 
     return {
@@ -485,13 +507,14 @@ def _make_pro_card(
     size: int,
     ring_rgb: tuple[int, int, int],
     caption_text: str,
+    rank_num: int | None = None,
     show_label: bool = True,
     filter_name: str = "Vibrant Punch",
     is_emblem: bool = False,
 ) -> Image.Image:
     shadow_pad = 12
     pill_h = 34 if (show_label and not is_emblem) else 0
-    canvas_w = size + shadow_pad * 2 + 24
+    canvas_w = size + shadow_pad * 2 + 28
     canvas_h = size + shadow_pad * 2 + pill_h
     out = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
 
@@ -501,7 +524,7 @@ def _make_pro_card(
     shadow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     ImageDraw.Draw(shadow).ellipse(
         (cx0 + 3, cy0 + 6, cx0 + size + 3, cy0 + size + 6),
-        fill=(0, 0, 0, 130),
+        fill=(0, 0, 0, 135),
     )
     out = Image.alpha_composite(out, shadow.filter(ImageFilter.GaussianBlur(radius=6)))
 
@@ -527,6 +550,28 @@ def _make_pro_card(
     c_draw.ellipse((7, 7, size - 8, size - 8), outline=(*ring_rgb, 245), width=3)
 
     out.paste(circle_layer, (cx0, cy0), circle_layer)
+
+    if rank_num is not None and not is_emblem:
+        r_txt = f"#{rank_num}"
+        r_font = _load_ttf(14)
+        r_draw = ImageDraw.Draw(out)
+        rb = r_draw.textbbox((0, 0), r_txt, font=r_font)
+        rw, rh = rb[2] - rb[0], rb[3] - rb[1]
+        badge_d = max(rw + 12, rh + 10, 26)
+        bx0 = cx0 + size - badge_d + 4
+        by0 = cy0 - 2
+        r_draw.ellipse(
+            (bx0, by0, bx0 + badge_d, by0 + badge_d),
+            fill=(15, 23, 42, 245),
+            outline=(*ring_rgb, 255),
+            width=2,
+        )
+        r_draw.text(
+            (bx0 + (badge_d - rw) // 2, by0 + (badge_d - rh) // 2 - 1),
+            r_txt,
+            fill=(255, 255, 255, 255),
+            font=r_font,
+        )
 
     if show_label and not is_emblem and caption_text:
         short_lbl = caption_text[:18]
@@ -561,9 +606,9 @@ def _build_split_arena_canvas(
 ) -> Image.Image:
     y_grad = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
     left_top = np.array([220.0, 26.0, 26.0], dtype=np.float32)
-    left_bot = np.array([128.0, 12.0, 20.0], dtype=np.float32)
+    left_bot = np.array([115.0, 10.0, 18.0], dtype=np.float32)
     right_top = np.array([24.0, 78.0, 224.0], dtype=np.float32)
-    right_bot = np.array([12.0, 34.0, 128.0], dtype=np.float32)
+    right_bot = np.array([10.0, 28.0, 118.0], dtype=np.float32)
 
     half_w = width // 2
     left_col = np.clip(left_top * (1.0 - y_grad) + left_bot * y_grad, 0, 255).astype(np.uint8)
@@ -575,7 +620,12 @@ def _build_split_arena_canvas(
     canvas = Image.fromarray(canvas_rgb, mode="RGB").convert("RGBA")
 
     draw = ImageDraw.Draw(canvas)
-    draw.rectangle((half_w - 3, 0, half_w + 3, height), fill=(255, 255, 255, 235))
+    # Subtle horizontal arena guide lines
+    for gy in range(360, height - 100, 180):
+        draw.line((24, gy, half_w - 24, gy), fill=(255, 255, 255, 24), width=1)
+        draw.line((half_w + 24, gy, width - 24, gy), fill=(255, 255, 255, 24), width=1)
+
+    draw.rectangle((half_w - 3, 0, half_w + 3, height), fill=(255, 255, 255, 240))
 
     vs_font = _load_ttf(26)
     vs_txt = "VS"
@@ -583,8 +633,8 @@ def _build_split_arena_canvas(
     vw, vh = vb[2] - vb[0], vb[3] - vb[1]
     vy = height // 2
     draw.ellipse(
-        (half_w - 38, vy - 38, half_w + 38, vy + 38),
-        fill=(15, 23, 42, 245),
+        (half_w - 40, vy - 40, half_w + 40, vy + 40),
+        fill=(15, 23, 42, 248),
         outline=(*accent_rgb, 255),
         width=4,
     )
@@ -597,9 +647,9 @@ def _build_split_arena_canvas(
         (half_w + 16, width - 16, right_side.upper()[:16], "SIDE B"),
     ):
         tb = draw.textbbox((0, 0), title, font=h_font)
-        tw = tb[2] - tb[0]
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
         cx = (x0 + x1) // 2
-        draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 160), font=h_font)
+        draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 165), font=h_font)
         draw.text((cx - tw // 2, 40), title, fill=(255, 255, 255, 255), font=h_font)
 
         sb = draw.textbbox((0, 0), sub, font=s_font)
@@ -692,7 +742,7 @@ def _render_finale_banner(
     f_sub = _load_ttf(20)
     txt1 = f"{left_side.upper()}  VS  {right_side.upper()}"
     b1 = draw.textbbox((0, 0), txt1, font=f_main)
-    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
+    w1 = b1[2] - b1[0]
     draw.text(((width - w1) // 2, y0 + 28), txt1, fill=(255, 255, 255, 255), font=f_main)
 
     txt2 = "WHO TAKES THE CROWN? COMMENT BELOW"
@@ -709,6 +759,7 @@ def _mux_audio(
     duration_sec: float,
     volume: float = 0.85,
     fade_sec: float = 1.2,
+    loop_audio: bool = True,
 ) -> bool:
     if not HAS_IMAGEIO or imageio_ffmpeg is None:
         return False
@@ -719,13 +770,14 @@ def _mux_audio(
         f"afade=t=in:st=0:d={fade_sec},"
         f"afade=t=out:st={fade_out_start:.2f}:d={fade_sec}"
     )
-    cmd = [
-        exe,
-        "-y",
-        "-i",
-        str(silent_mp4),
+    cmd = [exe, "-y", "-i", str(silent_mp4)]
+    if loop_audio:
+        cmd.extend(["-stream_loop", "-1"])
+    cmd.extend([
         "-i",
         str(audio_file),
+        "-t",
+        f"{duration_sec:.2f}",
         "-af",
         af_expr,
         "-c:v",
@@ -736,9 +788,8 @@ def _mux_audio(
         "128k",
         "-movflags",
         "+faststart",
-        "-shortest",
         str(out_mp4),
-    ]
+    ])
     res = subprocess.run(cmd, capture_output=True, text=True)
     return res.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 0
 
@@ -775,8 +826,10 @@ def render_verified_matchup_video(
     visual_filter: str = "Vibrant Punch",
     accent_color: str = "Gold",
     show_labels: bool = True,
+    show_ranks: bool = True,
     images_per_side: int = 7,
     music_volume: float = 0.85,
+    loop_music: bool = True,
     duration_sec: int = 24,
     fps: int = 24,
     custom_music_bytes: bytes | None = None,
@@ -849,6 +902,7 @@ def render_verified_matchup_video(
             portrait_sz,
             (254, 202, 202),
             it.get("label", ""),
+            rank_num=(i + 1) if show_ranks else None,
             show_label=show_labels,
             filter_name=visual_filter,
             is_emblem=False,
@@ -865,6 +919,7 @@ def render_verified_matchup_video(
             portrait_sz,
             (191, 219, 254),
             it.get("label", ""),
+            rank_num=(i + 1) if show_ranks else None,
             show_label=show_labels,
             filter_name=visual_filter,
             is_emblem=False,
@@ -1011,10 +1066,11 @@ def render_verified_matchup_video(
             writer.close()
 
         used_count = len(left_items) + len(right_items)
+        actual_dur = float(total_frames / fps)
         audio_status = f"Silent MP4 ({used_count} selected unique images)"
         if custom_music_bytes:
             if progress_callback:
-                progress_callback(0.92, "Attaching & fading uploaded music track...")
+                progress_callback(0.92, "Attaching & shaping uploaded music track...")
             safe_ext = (
                 custom_music_ext
                 if custom_music_ext.startswith(".")
@@ -1026,11 +1082,13 @@ def render_verified_matchup_video(
                 silent_mp4,
                 audio_path,
                 final_mp4,
-                duration_sec=float(total_frames / fps),
+                duration_sec=actual_dur,
                 volume=music_volume,
+                loop_audio=loop_music,
             ):
                 out_bytes = final_mp4.read_bytes()
-                audio_status = f"Music attached ({safe_ext}, vol {music_volume:.2f}x, faded) • {used_count} images"
+                loop_lbl = "looped" if loop_music else "trimmed"
+                audio_status = f"Music attached ({safe_ext}, {loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
             else:
                 out_bytes = silent_mp4.read_bytes()
                 audio_status = f"Audio muxing failed; exported silent ({used_count} images)"
