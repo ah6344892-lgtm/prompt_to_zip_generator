@@ -36,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/16.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/18.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -310,6 +310,26 @@ def download_external_track(track_url: str) -> tuple[bytes | None, str]:
     if resp is None or len(resp.content) < 10000:
         return None, "Could not download external music track."
     return resp.content, "Downloaded external track"
+
+
+def download_direct_audio_url(direct_url: str) -> tuple[bytes | None, str, str]:
+    clean_url = direct_url.strip()
+    if not clean_url.lower().startswith(("http://", "https://")):
+        return None, ".mp3", "Please enter a valid http:// or https:// audio URL."
+
+    resp = _http_get(clean_url, timeout=25)
+    if resp is None or len(resp.content) < 10000:
+        return None, ".mp3", "Could not download audio from the provided URL."
+
+    path_part = clean_url.split("?", 1)[0].lower()
+    ext = ".mp3"
+    for cand in (".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac"):
+        if path_part.endswith(cand):
+            ext = cand
+            break
+
+    fname = Path(path_part).name or "direct_audio_track"
+    return resp.content, ext, fname[:68]
 
 
 def _match_side_key(side_label: str) -> str | None:
@@ -632,7 +652,7 @@ def _make_pro_card(
     filter_name: str = "Vibrant Punch",
     is_emblem: bool = False,
 ) -> Image.Image:
-    shadow_pad = 12
+    shadow_pad = 14
     pill_h = 34 if (show_label and not is_emblem) else 0
     canvas_w = size + shadow_pad * 2 + 28
     canvas_h = size + shadow_pad * 2 + pill_h
@@ -641,12 +661,17 @@ def _make_pro_card(
     cx0 = (canvas_w - size) // 2
     cy0 = shadow_pad
 
-    shadow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse(
-        (cx0 + 3, cy0 + 6, cx0 + size + 3, cy0 + size + 6),
-        fill=(0, 0, 0, 135),
+    glow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    g_draw = ImageDraw.Draw(glow)
+    g_draw.ellipse(
+        (cx0 - 4, cy0 - 2, cx0 + size + 4, cy0 + size + 6),
+        fill=(*ring_rgb, 65),
     )
-    out = Image.alpha_composite(out, shadow.filter(ImageFilter.GaussianBlur(radius=6)))
+    g_draw.ellipse(
+        (cx0 + 3, cy0 + 7, cx0 + size + 3, cy0 + size + 7),
+        fill=(0, 0, 0, 145),
+    )
+    out = Image.alpha_composite(out, glow.filter(ImageFilter.GaussianBlur(radius=7)))
 
     with Image.open(BytesIO(img_bytes)) as im:
         filtered = _apply_visual_filter(im, filter_name)

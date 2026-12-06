@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Pro Video Studio")
 st.caption(
-    "Next-level 9:16 studio: dramatic external music search (Wikimedia Commons & Internet Archive) or custom upload, "
-    "audio preview before render, slot editor, and a framed 9:16 cinema player."
+    "Pro 9:16 studio: search external tracks, load direct audio URLs, or upload your own audio; "
+    "switch saved session tracks, edit slots freely, and watch in a framed 9:16 cinema player."
 )
 
 PRESET_TOPICS = [
@@ -39,8 +39,22 @@ if "fetched_track_bytes" not in st.session_state:
     st.session_state.fetched_track_bytes = None
 if "fetched_track_meta" not in st.session_state:
     st.session_state.fetched_track_meta = None
+if "saved_session_tracks" not in st.session_state:
+    st.session_state.saved_session_tracks = []
 if "music_query_input" not in st.session_state:
     st.session_state.music_query_input = DRAMATIC_MUSIC_QUERIES[0]
+
+
+def _register_loaded_track(data: bytes, title: str, source: str, ext: str):
+    st.session_state.fetched_track_bytes = data
+    meta = {"title": title, "source": source, "ext": ext}
+    st.session_state.fetched_track_meta = meta
+    st.session_state.video_mp4 = None
+
+    existing = [t for t in st.session_state.saved_session_tracks if t.get("title") == title and t.get("source") == source]
+    if not existing:
+        st.session_state.saved_session_tracks.append({"bytes": data, "meta": meta})
+        st.session_state.saved_session_tracks = st.session_state.saved_session_tracks[-8:]
 
 
 def _on_preset_change():
@@ -160,12 +174,12 @@ with e_col1:
 with e_col2:
     show_labels = st.checkbox("Show Name Tags", value=True)
 
-st.markdown("### Dramatic External Music & Audio Mixing")
+st.markdown("### External Music & Audio Mixing")
 m_mode_col, m_vol_col, m_loop_col = st.columns([1.4, 1.2, 0.7])
 with m_mode_col:
     music_mode = st.selectbox(
         "Music Source",
-        options=["Fetch From External Library", "Upload Custom Audio"],
+        options=["Fetch From External Library", "Direct Audio URL", "Upload Custom Audio"],
         index=0,
     )
 with m_vol_col:
@@ -180,6 +194,24 @@ if music_mode == "Upload Custom Audio":
         "Upload Background Music (MP3 / WAV / OGG / M4A)",
         type=["mp3", "wav", "ogg", "m4a"],
     )
+elif music_mode == "Direct Audio URL":
+    u_col1, u_col2 = st.columns([2.6, 0.9])
+    with u_col1:
+        direct_audio_url = st.text_input(
+            "Direct Audio File URL",
+            placeholder="https://example.com/dramatic-beat.mp3",
+            key="direct_audio_url_input",
+        )
+    with u_col2:
+        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        if st.button("Load URL", use_container_width=True):
+            with st.spinner("Downloading audio from direct URL..."):
+                b_data, ext_f, note_or_name = vbuilder.download_direct_audio_url(direct_audio_url)
+                if b_data:
+                    _register_loaded_track(b_data, note_or_name, "Direct URL", ext_f)
+                    st.success(f"Loaded: {note_or_name}")
+                else:
+                    st.warning(note_or_name)
 else:
     s_col1, s_col2, s_col3 = st.columns([1.25, 1.75, 0.9])
     with s_col1:
@@ -220,20 +252,43 @@ else:
             with st.spinner("Downloading track from external source..."):
                 b_data, note = vbuilder.download_external_track(chosen_track["url"])
                 if b_data:
-                    st.session_state.fetched_track_bytes = b_data
-                    st.session_state.fetched_track_meta = chosen_track
-                    st.session_state.video_mp4 = None
+                    _register_loaded_track(
+                        b_data,
+                        chosen_track["title"],
+                        chosen_track["source"],
+                        chosen_track.get("ext") or ".mp3",
+                    )
                     st.success(f"Loaded: {chosen_track['title']}")
                 else:
                     st.warning(note)
 
-    if st.session_state.fetched_track_bytes:
-        t_meta = st.session_state.fetched_track_meta or {}
-        st.caption(f"🎧 Active External Track: **{t_meta.get('title', 'Track')}** ({t_meta.get('source', 'External')})")
-        st.audio(
-            st.session_state.fetched_track_bytes,
-            format=f"audio/{(t_meta.get('ext') or '.mp3').lstrip('.')}",
+if music_mode != "Upload Custom Audio" and st.session_state.saved_session_tracks:
+    saved_list = st.session_state.saved_session_tracks
+    saved_names = [f"{s['meta']['title']} [{s['meta']['source']}]" for s in saved_list]
+    sv_col1, sv_col2 = st.columns([2.6, 0.9])
+    with sv_col1:
+        picked_saved_idx = st.selectbox(
+            "Saved Session Tracks",
+            options=list(range(len(saved_names))),
+            format_func=lambda i: saved_names[i],
+            key="saved_track_picker",
         )
+    with sv_col2:
+        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        if st.button("Use Saved", use_container_width=True):
+            chosen_sv = saved_list[picked_saved_idx]
+            st.session_state.fetched_track_bytes = chosen_sv["bytes"]
+            st.session_state.fetched_track_meta = chosen_sv["meta"]
+            st.session_state.video_mp4 = None
+            st.rerun()
+
+if music_mode != "Upload Custom Audio" and st.session_state.fetched_track_bytes:
+    t_meta = st.session_state.fetched_track_meta or {}
+    st.caption(f"🎧 Active Track: **{t_meta.get('title', 'Track')}** ({t_meta.get('source', 'External')})")
+    st.audio(
+        st.session_state.fetched_track_bytes,
+        format=f"audio/{(t_meta.get('ext') or '.mp3').lstrip('.')}",
+    )
 
 if st.button("1. Fetch Fresh Unique Images", type="primary"):
     if not topic.strip():
