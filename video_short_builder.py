@@ -42,7 +42,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechProStudio/20.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechProStudio/22.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 VIDEO_MODES: list[str] = [
     "Auto Detect",
@@ -50,6 +50,20 @@ VIDEO_MODES: list[str] = [
     "Top List",
     "Story Montage",
     "Spotlight Showcase",
+]
+
+CARD_SHAPES: list[str] = [
+    "Rounded Card",
+    "Circle Medal",
+    "Polaroid Frame",
+]
+
+WATERMARK_POSITIONS: list[str] = [
+    "None",
+    "Top Left",
+    "Top Right",
+    "Bottom Left",
+    "Bottom Right",
 ]
 
 MOTION_STYLES: list[str] = [
@@ -186,6 +200,7 @@ class SceneClip:
     duration_weight: float = 1.0
     motion: str = "Dynamic Pulse"
     transition: str = "Smooth Wipe"
+    card_shape: str = "Rounded Card"
     filter_override: str = "Inherit"
     zoom_focus: tuple[float, float] = (0.5, 0.24)
     locked: bool = False
@@ -204,6 +219,7 @@ class SceneClip:
             "duration_weight": self.duration_weight,
             "motion": self.motion,
             "transition": self.transition,
+            "card_shape": self.card_shape,
             "filter_override": self.filter_override,
             "zoom_focus": list(self.zoom_focus),
             "locked": self.locked,
@@ -232,6 +248,7 @@ class SceneClip:
             duration_weight=max(0.25, min(4.0, float(data.get("duration_weight", 1.0)))),
             motion=str(data.get("motion") or "Dynamic Pulse"),
             transition=str(data.get("transition") or "Smooth Wipe"),
+            card_shape=str(data.get("card_shape") or "Rounded Card"),
             filter_override=str(data.get("filter_override") or "Inherit"),
             zoom_focus=focus_pair,
             locked=bool(data.get("locked", False)),
@@ -257,10 +274,23 @@ class StudioProjectState:
     overlay_text: str = "LIKE • SUBSCRIBE • BELL"
     callout_subtext: str = "NEXT REVEAL INCOMING"
     finale_cta: str = "COMMENT YOUR PICK BELOW"
+    watermark_text: str = ""
+    watermark_pos: str = "Top Right"
     enable_mid_callout: bool = True
     enable_finale_banner: bool = True
     vignette_strength: float = 0.28
     grain_strength: float = 0.03
+    duration_sec: int = 24
+    fps: int = 24
+    transition_style: str = "Smooth Wipe"
+    visual_filter: str = "Vibrant Punch"
+    accent_color: str = "Gold"
+    show_labels: bool = True
+    show_ranks: bool = True
+    images_per_side: int = 7
+    music_volume: float = 0.90
+    music_fade_sec: float = 1.2
+    loop_music: bool = True
 
     def sync_sides(self) -> None:
         self.left_items = [x for x in self.items if x.get("side") == "Left"]
@@ -283,10 +313,23 @@ class StudioProjectState:
             "overlay_text": self.overlay_text,
             "callout_subtext": self.callout_subtext,
             "finale_cta": self.finale_cta,
+            "watermark_text": self.watermark_text,
+            "watermark_pos": self.watermark_pos,
             "enable_mid_callout": self.enable_mid_callout,
             "enable_finale_banner": self.enable_finale_banner,
             "vignette_strength": self.vignette_strength,
             "grain_strength": self.grain_strength,
+            "duration_sec": self.duration_sec,
+            "fps": self.fps,
+            "transition_style": self.transition_style,
+            "visual_filter": self.visual_filter,
+            "accent_color": self.accent_color,
+            "show_labels": self.show_labels,
+            "show_ranks": self.show_ranks,
+            "images_per_side": self.images_per_side,
+            "music_volume": self.music_volume,
+            "music_fade_sec": self.music_fade_sec,
+            "loop_music": self.loop_music,
         }
 
     @classmethod
@@ -305,10 +348,23 @@ class StudioProjectState:
             overlay_text=str(data.get("overlay_text") or "LIKE • SUBSCRIBE • BELL"),
             callout_subtext=str(data.get("callout_subtext") or "NEXT REVEAL INCOMING"),
             finale_cta=str(data.get("finale_cta") or "COMMENT YOUR PICK BELOW"),
+            watermark_text=str(data.get("watermark_text") or ""),
+            watermark_pos=str(data.get("watermark_pos") or "Top Right"),
             enable_mid_callout=bool(data.get("enable_mid_callout", True)),
             enable_finale_banner=bool(data.get("enable_finale_banner", True)),
             vignette_strength=float(data.get("vignette_strength", 0.28)),
             grain_strength=float(data.get("grain_strength", 0.03)),
+            duration_sec=int(data.get("duration_sec", 24)),
+            fps=int(data.get("fps", 24)),
+            transition_style=str(data.get("transition_style") or "Smooth Wipe"),
+            visual_filter=str(data.get("visual_filter") or "Vibrant Punch"),
+            accent_color=str(data.get("accent_color") or "Gold"),
+            show_labels=bool(data.get("show_labels", True)),
+            show_ranks=bool(data.get("show_ranks", True)),
+            images_per_side=int(data.get("images_per_side", 7)),
+            music_volume=float(data.get("music_volume", 0.90)),
+            music_fade_sec=float(data.get("music_fade_sec", 1.2)),
+            loop_music=bool(data.get("loop_music", True)),
         )
         st_obj.sync_sides()
         return st_obj
@@ -378,6 +434,27 @@ def validate_image_bytes(img_bytes: bytes, min_dim: int = 90) -> tuple[bool, str
             return True, f"{im2.width}x{im2.height} ({im2.format or 'IMG'})"
     except Exception as exc:
         return False, f"Invalid image file: {exc}"
+
+
+def make_slate_image(title: str = "Custom Scene", accent: str = "Gold") -> bytes:
+    rgb = ACCENT_PALETTES.get(accent, (250, 204, 21))
+    img = Image.new("RGB", (720, 900), (15, 23, 42))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((36, 36, 684, 864), radius=36, outline=rgb, width=6)
+    draw.ellipse((240, 220, 480, 460), fill=(30, 41, 59), outline=rgb, width=4)
+    font_lg = _load_ttf(34)
+    font_sm = _load_ttf(22)
+    clean_t = (title or "Custom Scene")[:26]
+    tb = draw.textbbox((0, 0), clean_t, font=font_lg)
+    tw = tb[2] - tb[0]
+    draw.text(((720 - tw) // 2, 515), clean_t, fill=(255, 255, 255), font=font_lg)
+    sub = "9:16 SCENE SLATE"
+    sb = draw.textbbox((0, 0), sub, font=font_sm)
+    sw = sb[2] - sb[0]
+    draw.text(((720 - sw) // 2, 570), sub, fill=rgb, font=font_sm)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def parse_matchup_sides(topic: str) -> tuple[str, str, str]:
@@ -861,6 +938,7 @@ def _collect_side_unique(
                 selected=True,
                 motion="Dynamic Pulse",
                 transition="Smooth Wipe",
+                card_shape="Circle Medal",
                 zoom_focus=focus_pt,
             )
             collected.append(clip.to_dict())
@@ -894,6 +972,7 @@ def _collect_side_unique(
                 selected=True,
                 motion="Dynamic Pulse",
                 transition="Smooth Wipe",
+                card_shape="Circle Medal",
                 zoom_focus=focus_pt,
             )
             collected.append(clip.to_dict())
@@ -945,6 +1024,7 @@ def _collect_universal_topic_items(
                 selected=True,
                 motion=default_motions[idx_c % len(default_motions)],
                 transition="Smooth Wipe" if idx_c % 2 == 0 else "Crossfade",
+                card_shape="Rounded Card",
                 zoom_focus=focus_pt,
             )
             collected.append(clip.to_dict())
@@ -977,6 +1057,7 @@ def _collect_universal_topic_items(
                 selected=True,
                 motion=default_motions[len(collected) % len(default_motions)],
                 transition="Crossfade",
+                card_shape="Rounded Card",
                 zoom_focus=focus_pt,
             )
             collected.append(clip.to_dict())
@@ -1040,6 +1121,7 @@ def build_universal_scene_plan(
             items=combined_items,
             left_items=left_items,
             right_items=right_items,
+            images_per_side=per_side,
             callout_subtext="RIVAL SIDE REVEAL NEXT",
             finale_cta=f"{left_side.upper()} VS {right_side.upper()} — WHO WINS?",
         )
@@ -1056,7 +1138,7 @@ def build_universal_scene_plan(
     )
     idea_text = (
         f"9:16 [{mode}] Short for '{topic}' ({len(main_items)} unique scenes): "
-        f"pro timeline scenes, Ken Burns & pan motion, captions, transitions, and external audio mix."
+        f"motion framing, card shapes, captions, transitions, and external audio mix."
     )
     prompt_text = (
         f"9:16 (1080x1920) [{mode}] for '{topic}':\n"
@@ -1073,6 +1155,7 @@ def build_universal_scene_plan(
         items=main_items,
         left_items=[],
         right_items=[],
+        images_per_side=per_side,
         callout_subtext="MORE SCENES COMING UP",
         finale_cta="SUBSCRIBE FOR MORE 9:16 SHORTS",
     )
@@ -1337,6 +1420,103 @@ def _build_universal_backdrop(
     return bg
 
 
+def _render_shaped_hero(
+    filtered_rgb: Image.Image,
+    motion: str,
+    local_frac: float,
+    focus: tuple[float, float],
+    card_shape: str,
+    accent_rgb: tuple[int, int, int],
+    canvas_w: int,
+    canvas_h: int,
+) -> tuple[Image.Image, tuple[int, int]]:
+    cx = canvas_w // 2
+    cy = 910
+
+    if card_shape == "Circle Medal":
+        d = 760
+        hero_rgb = _apply_motion_crop(filtered_rgb, d, d, motion, local_frac, focus)
+        mask = Image.new("L", (d, d), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, d - 1, d - 1), fill=255)
+        layer = Image.new("RGBA", (d, d), (0, 0, 0, 0))
+        layer.paste(hero_rgb.convert("RGBA"), (0, 0), mask)
+        dr = ImageDraw.Draw(layer)
+        dr.ellipse((4, 4, d - 5, d - 5), outline=(255, 255, 255, 245), width=8)
+        dr.ellipse((12, 12, d - 13, d - 13), outline=(*accent_rgb, 255), width=4)
+        return layer, (cx - d // 2, cy - d // 2)
+
+    if card_shape == "Polaroid Frame":
+        inner_w, inner_h = 810, 920
+        pad_x, pad_top, pad_bot = 36, 36, 118
+        fw, fh = inner_w + pad_x * 2, inner_h + pad_top + pad_bot
+        hero_rgb = _apply_motion_crop(filtered_rgb, inner_w, inner_h, motion, local_frac, focus)
+        layer = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(layer)
+        dr.rounded_rectangle(
+            (0, 0, fw - 1, fh - 1),
+            radius=28,
+            fill=(248, 250, 252, 248),
+            outline=(*accent_rgb, 255),
+            width=4,
+        )
+        layer.paste(hero_rgb.convert("RGBA"), (pad_x, pad_top))
+        return layer, (cx - fw // 2, cy - fh // 2)
+
+    card_w, card_h = 880, 1060
+    hero_rgb = _apply_motion_crop(filtered_rgb, card_w, card_h, motion, local_frac, focus)
+    mask = Image.new("L", (card_w, card_h), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, card_w - 1, card_h - 1), radius=42, fill=255)
+    layer = Image.new("RGBA", (card_w, card_h), (0, 0, 0, 0))
+    layer.paste(hero_rgb.convert("RGBA"), (0, 0), mask)
+    dr = ImageDraw.Draw(layer)
+    dr.rounded_rectangle((2, 2, card_w - 3, card_h - 3), radius=42, outline=(*accent_rgb, 255), width=6)
+    return layer, (cx - card_w // 2, cy - card_h // 2)
+
+
+def _draw_watermark(
+    frame_rgba: Image.Image,
+    watermark_text: str,
+    watermark_pos: str,
+    accent_rgb: tuple[int, int, int],
+) -> Image.Image:
+    clean_wm = (watermark_text or "").strip()
+    if not clean_wm or watermark_pos == "None":
+        return frame_rgba
+
+    w, h = frame_rgba.size
+    out = frame_rgba.copy()
+    draw = ImageDraw.Draw(out)
+    font = _load_ttf(22)
+    label = clean_wm[:26]
+    bb = draw.textbbox((0, 0), label, font=font)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    pw, ph = tw + 26, th + 12
+
+    if watermark_pos == "Top Left":
+        x0, y0 = 36, 36
+    elif watermark_pos == "Bottom Left":
+        x0, y0 = 36, h - ph - 44
+    elif watermark_pos == "Bottom Right":
+        x0, y0 = w - pw - 36, h - ph - 44
+    else:
+        x0, y0 = w - pw - 36, 36
+
+    draw.rounded_rectangle(
+        (x0, y0, x0 + pw, y0 + ph),
+        radius=ph // 2,
+        fill=(10, 15, 29, 175),
+        outline=(*accent_rgb, 180),
+        width=2,
+    )
+    draw.text(
+        (x0 + (pw - tw) // 2, y0 + (ph - th) // 2 - 1),
+        label,
+        fill=(255, 255, 255, 225),
+        font=font,
+    )
+    return out
+
+
 def _render_universal_scene_frame(
     backdrop: Image.Image,
     item: dict[str, Any],
@@ -1349,6 +1529,8 @@ def _render_universal_scene_frame(
     show_labels: bool,
     show_ranks: bool,
     local_frac: float,
+    watermark_text: str = "",
+    watermark_pos: str = "None",
 ) -> Image.Image:
     width, height = backdrop.size
     clip_obj = SceneClip.from_dict(item)
@@ -1370,39 +1552,25 @@ def _render_universal_scene_frame(
         dim_layer = Image.new("RGBA", (width, height), (6, 10, 20, 145))
         frame = Image.alpha_composite(bg_cover, dim_layer)
 
-        card_w, card_h = 880, 1060
-        cx = width // 2
-        cy = 910
-        hero_rgb = _apply_motion_crop(
-            filtered,
-            target_w=card_w,
-            target_h=card_h,
+        hero_layer, (sx0, sy0) = _render_shaped_hero(
+            filtered_rgb=filtered,
             motion=clip_obj.motion,
-            frac=local_frac,
+            local_frac=local_frac,
             focus=focus,
+            card_shape=clip_obj.card_shape,
+            accent_rgb=accent_rgb,
+            canvas_w=width,
+            canvas_h=height,
         )
-        hero = hero_rgb.convert("RGBA")
-
-        mask = Image.new("L", (card_w, card_h), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, card_w - 1, card_h - 1), radius=42, fill=255)
 
         shadow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
         s_draw = ImageDraw.Draw(shadow)
-        sx0 = cx - card_w // 2
-        sy0 = cy - card_h // 2
         s_draw.rounded_rectangle(
-            (sx0 + 6, sy0 + 14, sx0 + card_w + 6, sy0 + card_h + 14),
-            radius=42,
+            (sx0 + 6, sy0 + 14, sx0 + hero_layer.width + 6, sy0 + hero_layer.height + 14),
+            radius=36,
             fill=(0, 0, 0, 175),
         )
         frame = Image.alpha_composite(frame, shadow.filter(ImageFilter.GaussianBlur(radius=10)))
-
-        hero_layer = Image.new("RGBA", (card_w, card_h), (0, 0, 0, 0))
-        hero_layer.paste(hero, (0, 0), mask)
-        h_draw = ImageDraw.Draw(hero_layer)
-        h_draw.rounded_rectangle(
-            (2, 2, card_w - 3, card_h - 3), radius=42, outline=(*accent_rgb, 255), width=6
-        )
         frame.paste(hero_layer, (sx0, sy0), hero_layer)
 
     draw = ImageDraw.Draw(frame)
@@ -1483,7 +1651,7 @@ def _render_universal_scene_frame(
                 font=s_font,
             )
 
-    return frame
+    return _draw_watermark(frame, watermark_text, watermark_pos, accent_rgb)
 
 
 def _compute_zigzag_coords(
@@ -1644,11 +1812,12 @@ def _mux_audio(
     if not HAS_IMAGEIO or imageio_ffmpeg is None:
         return False
     exe = imageio_ffmpeg.get_ffmpeg_exe()
-    fade_out_start = max(0.0, duration_sec - fade_sec)
+    safe_fade = max(0.1, min(4.0, float(fade_sec)))
+    fade_out_start = max(0.0, duration_sec - safe_fade)
     af_expr = (
         f"volume={max(0.1, min(1.5, volume))},"
-        f"afade=t=in:st=0:d={fade_sec},"
-        f"afade=t=out:st={fade_out_start:.2f}:d={fade_sec}"
+        f"afade=t=in:st=0:d={safe_fade:.2f},"
+        f"afade=t=out:st={fade_out_start:.2f}:d={safe_fade:.2f}"
     )
     cmd = [exe, "-y", "-i", str(silent_mp4)]
     if loop_audio:
@@ -1742,6 +1911,7 @@ def render_universal_short_video(
     show_ranks: bool = True,
     images_per_side: int = 7,
     music_volume: float = 0.85,
+    music_fade_sec: float = 1.2,
     loop_music: bool = True,
     duration_sec: int = 24,
     fps: int = 24,
@@ -1973,6 +2143,9 @@ def render_universal_short_video(
                     elif project.enable_finale_banner and f_idx >= finale_start:
                         frame = Image.alpha_composite(frame, finale_overlay)
 
+                    frame = _draw_watermark(
+                        frame, project.watermark_text, project.watermark_pos, accent_rgb
+                    )
                     cur_rgb = np.asarray(frame.convert("RGB"))
                     if prev_rgb is not None:
                         for sf in transition_triggers:
@@ -2037,6 +2210,8 @@ def render_universal_short_video(
                         show_labels=show_labels,
                         show_ranks=show_ranks,
                         local_frac=local_frac,
+                        watermark_text=project.watermark_text,
+                        watermark_pos=project.watermark_pos,
                     )
                     cur_rgb = np.asarray(scene_frame.convert("RGB"))
 
@@ -2082,12 +2257,16 @@ def render_universal_short_video(
                 final_mp4,
                 duration_sec=actual_dur,
                 volume=music_volume,
+                fade_sec=music_fade_sec,
                 loop_audio=loop_music,
             ):
                 out_bytes = final_mp4.read_bytes()
                 loop_lbl = "looped" if loop_music else "trimmed"
                 src_lbl = selected_music_label or f"External/Custom ({safe_ext})"
-                audio_status = f"[{mode}] {src_lbl} ({loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
+                audio_status = (
+                    f"[{mode}] {src_lbl} ({loop_lbl}, vol {music_volume:.2f}x, fade {music_fade_sec:.1f}s) "
+                    f"• {used_count} images"
+                )
             else:
                 out_bytes = silent_mp4.read_bytes()
                 audio_status = f"Audio muxing fallback; exported silent [{mode}] ({used_count} images)"
@@ -2109,6 +2288,7 @@ def render_verified_matchup_video(
     show_ranks: bool = True,
     images_per_side: int = 7,
     music_volume: float = 0.85,
+    music_fade_sec: float = 1.2,
     loop_music: bool = True,
     duration_sec: int = 24,
     fps: int = 24,
@@ -2128,6 +2308,7 @@ def render_verified_matchup_video(
         show_ranks=show_ranks,
         images_per_side=images_per_side,
         music_volume=music_volume,
+        music_fade_sec=music_fade_sec,
         loop_music=loop_music,
         duration_sec=duration_sec,
         fps=fps,

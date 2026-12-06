@@ -2,19 +2,17 @@ from __future__ import annotations
 
 import streamlit as st
 
-import pro_timeline_editor as timeline_editor
 import video_short_builder as vbuilder
 
 st.set_page_config(
-    page_title="Universal 9:16 Pro Video Studio",
+    page_title="9:16 Short Video Generator",
     page_icon="🎬",
     layout="wide",
 )
 
-st.title("Universal 9:16 Pro Video Studio")
+st.title("9:16 Short Video Generator")
 st.caption(
-    "Build any 9:16 short style — Versus Split, Top List Countdown, Story Montage, or Spotlight Showcase — "
-    "with the Pro Timeline Editor, custom scenes, external music mixing, and cinema preview."
+    "Generate a 9:16 video first, preview it in the cinema player, and click Edit Video to open the dedicated editor page."
 )
 
 PRESET_TOPICS = [
@@ -34,7 +32,7 @@ DRAMATIC_MUSIC_QUERIES = [
 ]
 
 
-def _init_studio_state() -> None:
+def _init_generator_state() -> None:
     defaults = {
         "video_plan": None,
         "video_mp4": None,
@@ -47,17 +45,14 @@ def _init_studio_state() -> None:
         "saved_session_tracks": [],
         "music_query_input": DRAMATIC_MUSIC_QUERIES[0],
         "last_render_mode": "Spotlight Showcase",
+        "open_editor_requested": False,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
 
 
-_init_studio_state()
-
-
-def _mark_dirty() -> None:
-    st.session_state.video_mp4 = None
+_init_generator_state()
 
 
 def _register_loaded_track(data: bytes, title: str, source: str, ext: str) -> None:
@@ -88,13 +83,14 @@ def _on_music_vibe_change() -> None:
         st.session_state.music_query_input = chosen_q
 
 
-def _reset_studio() -> None:
+def _reset_generator() -> None:
     st.session_state.video_plan = None
     st.session_state.video_mp4 = None
     st.session_state.video_music_note = ""
     st.session_state.fetched_track_bytes = None
     st.session_state.fetched_track_meta = None
     st.session_state.topic_input = ""
+    st.session_state.open_editor_requested = False
     st.session_state.editor_nonce += 1
 
 
@@ -147,7 +143,7 @@ with t_col:
     topic = st.text_input(
         "Video Topic / Title",
         key="topic_input",
-        placeholder="Any topic: Europe vs South America, Top 7 Wonders, Morning Story...",
+        placeholder="e.g., Europe vs South America, Top 7 Wonders, PAK vs IND...",
     )
 with mode_col:
     requested_mode = st.selectbox(
@@ -165,24 +161,28 @@ with n_col:
 with rst_col:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
     if st.button("Reset", use_container_width=True):
-        _reset_studio()
+        _reset_generator()
         st.rerun()
 
-# 2. Global Cinema & Look Controls
-c1, c2, c3, c4 = st.columns(4)
+# 2. Look & Duration Controls
+c1, c2, c3, c4, c5 = st.columns([1.0, 1.1, 1.1, 1.0, 1.0])
 with c1:
     duration_sec = st.selectbox(
-        "Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec"
+        "Duration", options=[15, 20, 24, 30, 40], index=2, format_func=lambda s: f"{s} sec"
     )
 with c2:
-    transition_style = st.selectbox(
-        "Default Transition", options=vbuilder.TRANSITION_STYLES, index=0
+    fps_val = st.selectbox(
+        "Frame Rate", options=[24, 30], index=0, format_func=lambda f: f"{f} FPS"
     )
 with c3:
-    visual_filter = st.selectbox(
-        "Master Color Grade", options=vbuilder.VISUAL_FILTERS, index=0
+    transition_style = st.selectbox(
+        "Transition", options=vbuilder.TRANSITION_STYLES, index=0
     )
 with c4:
+    visual_filter = st.selectbox(
+        "Color Grade", options=vbuilder.VISUAL_FILTERS, index=0
+    )
+with c5:
     accent_color = st.selectbox(
         "Accent Trim", options=list(vbuilder.ACCENT_PALETTES.keys()), index=0
     )
@@ -193,9 +193,9 @@ with e_col1:
 with e_col2:
     show_labels = st.checkbox("Show Scene Headlines & Subtitles", value=True)
 
-# 3. External Music & Audio Mixing
-st.markdown("### External Music & Audio Mixing")
-m_mode_col, m_vol_col, m_loop_col = st.columns([1.4, 1.2, 0.7])
+# 3. Music & Audio Mixing
+st.markdown("### Music & Audio")
+m_mode_col, m_vol_col, m_fade_col, m_loop_col = st.columns([1.35, 1.05, 1.05, 0.65])
 with m_mode_col:
     music_mode = st.selectbox(
         "Music Source",
@@ -204,6 +204,8 @@ with m_mode_col:
     )
 with m_vol_col:
     music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.90, step=0.05)
+with m_fade_col:
+    music_fade_sec = st.slider("Fade In/Out (s)", min_value=0.2, max_value=3.0, value=1.2, step=0.2)
 with m_loop_col:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
     loop_music = st.checkbox("Loop", value=True)
@@ -312,73 +314,34 @@ if music_mode != "Upload Custom Audio" and st.session_state.fetched_track_bytes:
         format=f"audio/{(t_meta.get('ext') or '.mp3').lstrip('.')}",
     )
 
-# 4. Step 1: Build Scene Plan or Start Blank Pro Timeline
-b_step1, b_blank = st.columns([1.6, 1.0])
-with b_step1:
-    if st.button("1. Build Scene Plan & Fetch Images", type="primary", use_container_width=True):
-        if not topic.strip():
-            st.error("Please enter or select a topic first.")
-        else:
-            with st.spinner("Building 9:16 scene plan and fetching fresh unique images..."):
-                built = vbuilder.build_universal_scene_plan(
-                    topic=topic.strip(),
-                    per_side=int(images_per_side),
-                    requested_mode=requested_mode,
-                )
-                st.session_state.video_plan = built
-                st.session_state.last_render_mode = built.get("mode", "Spotlight Showcase")
-                st.session_state.video_mp4 = None
-                st.session_state.video_music_note = ""
-                st.session_state.editor_nonce += 1
-with b_blank:
-    if st.button("Start Blank Pro Timeline", use_container_width=True):
-        chosen_mode = vbuilder.detect_video_mode(topic.strip() or "Custom Short", requested_mode)
-        left_s, right_s, sp = vbuilder.parse_matchup_sides(topic.strip() or "Side A vs Side B")
-        blank_proj = vbuilder.StudioProjectState(
-            topic=(topic.strip() or "Custom 9:16 Project"),
-            mode=chosen_mode,
-            left_side=left_s,
-            right_side=right_s,
-            sport=sp,
-            idea="Blank Pro Timeline initialized. Add scenes and images in the editor below.",
-            prompt=f"9:16 (1080x1920) [{chosen_mode}] custom timeline",
-            items=[],
-        )
-        st.session_state.video_plan = blank_proj.to_dict()
-        st.session_state.last_render_mode = chosen_mode
-        st.session_state.video_mp4 = None
-        st.session_state.editor_nonce += 1
-        st.rerun()
+# 4. Generate Video Directly
+if st.button("Generate 9:16 Video", type="primary", use_container_width=True):
+    if not topic.strip():
+        st.error("Please enter or select a topic first.")
+    else:
+        with st.spinner("Fetching images & building video plan..."):
+            built = vbuilder.build_universal_scene_plan(
+                topic=topic.strip(),
+                per_side=int(images_per_side),
+                requested_mode=requested_mode,
+            )
+            proj_obj = vbuilder.StudioProjectState.from_dict(built)
+            proj_obj.duration_sec = int(duration_sec)
+            proj_obj.fps = int(fps_val)
+            proj_obj.transition_style = transition_style
+            proj_obj.visual_filter = visual_filter
+            proj_obj.accent_color = accent_color
+            proj_obj.show_labels = bool(show_labels)
+            proj_obj.show_ranks = bool(show_ranks)
+            proj_obj.images_per_side = int(images_per_side)
+            proj_obj.music_volume = float(music_volume)
+            proj_obj.music_fade_sec = float(music_fade_sec)
+            proj_obj.loop_music = bool(loop_music)
+            built = proj_obj.to_dict()
+            st.session_state.video_plan = built
+            st.session_state.last_render_mode = built.get("mode", "Spotlight Showcase")
 
-plan = st.session_state.video_plan
-if plan is not None:
-    proj_obj = vbuilder.StudioProjectState.from_dict(plan)
-    proj_obj.sync_sides()
-    plan.clear()
-    plan.update(proj_obj.to_dict())
-
-    active_mode = plan.get("mode", "Spotlight Showcase")
-    st.session_state.last_render_mode = active_mode
-
-    st.subheader(f"Scene Plan • Mode: `{active_mode}`")
-    st.info(plan.get("idea", ""))
-    st.text_area("Generated Video Prompt", value=plan.get("prompt", ""), height=95)
-
-    # 5. Pro Timeline & Scene Editor
-    timeline_editor.render_pro_timeline_editor(
-        plan=plan,
-        active_mode=active_mode,
-        images_per_side=int(images_per_side),
-        duration_sec=int(duration_sec),
-        accent_color=accent_color,
-        nonce=int(st.session_state.editor_nonce),
-        on_mutated=_mark_dirty,
-    )
-
-    # 6. Step 2: Render Final 9:16 MP4
-    if st.button("2. Render Universal 9:16 Video", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
-
         m_bytes: bytes | None = None
         m_ext = ".mp3"
         m_label = ""
@@ -398,7 +361,7 @@ if plan is not None:
             m_label = f"{t_meta.get('source', 'External')}: {t_meta.get('title', 'Track')[:32]}"
 
         mp4_out, m_note = vbuilder.render_universal_short_video(
-            plan=plan,
+            plan=built,
             transition_style=transition_style,
             visual_filter=visual_filter,
             accent_color=accent_color,
@@ -406,9 +369,10 @@ if plan is not None:
             show_ranks=bool(show_ranks),
             images_per_side=int(images_per_side),
             music_volume=float(music_volume),
+            music_fade_sec=float(music_fade_sec),
             loop_music=bool(loop_music),
             duration_sec=int(duration_sec),
-            fps=24,
+            fps=int(fps_val),
             selected_music_bytes=m_bytes,
             selected_music_ext=m_ext,
             selected_music_label=m_label,
@@ -418,14 +382,14 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.session_state.last_render_mode = active_mode
-            st.success("Universal 9:16 MP4 rendered successfully.")
+            st.session_state.open_editor_requested = False
+            st.success("9:16 video created. Use 'Edit Video' below to open the editor page.")
         else:
             st.warning(m_note)
 
-# 7. Pro 9:16 Cinema Video Player & Metadata Export
+# 5. Video Player + Edit Video Trigger (Only after video is created)
 if st.session_state.video_mp4:
-    st.subheader("Pro 9:16 Cinema Video Player")
+    st.subheader("Generated Video Preview")
     if st.session_state.video_music_note:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
@@ -444,44 +408,44 @@ if st.session_state.video_mp4:
         st.markdown("</div>", unsafe_allow_html=True)
 
     with info_col:
-        st.markdown("### Production & Playback Inspector")
+        st.markdown("### Video Actions")
         c_m1, c_m2, c_m3 = st.columns(3)
         c_m1.metric("Duration", f"{duration_sec}s")
         c_m2.metric("Format", st.session_state.last_render_mode)
         c_m3.metric("File Size", f"{size_mb:.2f} MB")
 
-        st.write(f"• **Grade & Accent:** `{visual_filter}` • `{accent_color}`")
-        st.write(f"• **Default Transition:** `{transition_style}`")
-        st.write(
-            f"• **Overlays:** Badges `{'On' if show_ranks else 'Off'}` • Captions `{'On' if show_labels else 'Off'}`"
-        )
-
         st.markdown(
             f"""
             <div class="chapter-card">
-                <strong>Timeline Playback ({duration_sec}s):</strong><br/>
-                • <b>00:00</b> — Opening Scenes, Motion & Framing<br/>
-                • <b>Mid</b> — Custom Scene Weights, Transitions & Callouts<br/>
-                • <b>End</b> — Closing Banner & Audio Fade-Out
+                <strong>Ready for Editing:</strong><br/>
+                Open the dedicated editor page to modify scenes, add/remove slides, adjust timing weights, card shapes, captions, or re-render.
             </div>
             """,
             unsafe_allow_html=True,
         )
 
         st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
-        st.download_button(
-            label="⬇ Download 9:16 Pro Short (.mp4)",
-            data=st.session_state.video_mp4,
-            file_name="universal_pro_short_9x16.mp4",
-            mime="video/mp4",
-            type="primary",
-            use_container_width=True,
-        )
+        act1, act2 = st.columns(2)
+        with act1:
+            if st.button("✏️ Edit Video", type="primary", use_container_width=True):
+                st.session_state.open_editor_requested = True
+                if hasattr(st, "switch_page"):
+                    try:
+                        st.switch_page("pages/video_editor.py")
+                    except Exception:
+                        st.rerun()
+                else:
+                    st.rerun()
+        with act2:
+            st.download_button(
+                label="⬇ Download (.mp4)",
+                data=st.session_state.video_mp4,
+                file_name="generated_short_9x16.mp4",
+                mime="video/mp4",
+                use_container_width=True,
+            )
 
-    if plan is not None:
-        meta = vbuilder.build_shorts_metadata(plan)
-        with st.expander("Ready-to-Post Shorts Title, Description, Hashtags & Blueprint JSON"):
-            st.text_input("Suggested Title", value=meta["title"])
-            st.text_area("Suggested Description", value=meta["description"], height=120)
-            st.text_input("Suggested Hashtags", value=meta["hashtags"])
-            st.code(vbuilder.serialize_project_json(plan)[:4000], language="json")
+    if st.session_state.get("open_editor_requested"):
+        st.info(
+            "Editor mode activated. If `pages/video_editor.py` is in your Streamlit `pages/` folder, select **video editor** from the sidebar or run `pages/video_editor.py`."
+        )
