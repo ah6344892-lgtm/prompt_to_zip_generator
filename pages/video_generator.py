@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Fetch 16 verified images (8 Left + 8 Right), remove or replace any image, "
-    "apply transitions & no-copyright music, and preview in a compact responsive player."
+    "Fetch up to 16 verified images (8 Left + 8 Right), edit/remove/replace any image, "
+    "animate Left portraits first, show a blurred callout break, then animate Right portraits with your uploaded music."
 )
 
 if "video_plan" not in st.session_state:
@@ -25,14 +25,16 @@ def _sync_sides(plan: dict):
 
 c_top1, c_top2, c_top3 = st.columns([2.2, 1.0, 1.1])
 with c_top1:
-    topic = st.text_input("Topic", placeholder="e.g., PAK vs IND")
+    topic = st.text_input("Topic", placeholder="e.g., Europe vs South America or PAK vs IND")
 with c_top2:
     duration_sec = st.selectbox("Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec")
 with c_top3:
-    transition_style = st.selectbox("Transition Effect", options=["Smooth Wipe", "Crossfade", "Slide Reveal"], index=0)
+    transition_style = st.selectbox(
+        "Transition Effect", options=["Smooth Wipe", "Crossfade", "Slide Reveal"], index=0
+    )
 
 music_file = st.file_uploader(
-    "Custom Music (Optional — auto-fetches no-copyright track if omitted)",
+    "Upload Background Music (MP3 / WAV / OGG / M4A)",
     type=["mp3", "wav", "ogg", "m4a"],
 )
 
@@ -93,10 +95,14 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render 9:16 Short with Transitions & Music", type="primary"):
+    if st.button("2. Render 9:16 Short (Left → Blur Callout → Right)", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
-        m_ext = f".{music_file.name.rsplit('.', 1)[-1].lower()}" if music_file and "." in music_file.name else ".mp3"
+        m_ext = (
+            f".{music_file.name.rsplit('.', 1)[-1].lower()}"
+            if music_file and "." in music_file.name
+            else ".mp3"
+        )
         mp4_out, m_note = vbuilder.render_verified_matchup_video(
             plan=plan,
             transition_style=transition_style,
@@ -120,11 +126,12 @@ if st.session_state.video_mp4:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
     # Compact responsive preview container
-    _, vid_col, info_col, _ = st.columns([0.8, 1.3, 1.9, 0.8])
+    _, vid_col, info_col, _ = st.columns([1.4, 1.1, 1.5, 1.4])
     with vid_col:
         st.video(st.session_state.video_mp4)
     with info_col:
         st.markdown("**9:16 Split-Screen Short (1080×1920)**")
+        st.write("• **Sequence:** Left → Blurred Callout → Right")
         st.write(f"• **Transition:** {transition_style}")
         st.write(f"• **Duration:** {duration_sec}s")
         st.download_button(
