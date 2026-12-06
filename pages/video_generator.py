@@ -3,58 +3,63 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "First fetch & verify 7–8 Wikipedia images for your topic, remove or replace any image if needed, "
-    "then render a 9:16 MP4 Short with circular pop-in transitions and background music."
+    "Fetch 16 verified images (8 Left + 8 Right), remove or replace any image, "
+    "apply transitions & no-copyright music, and preview in a compact responsive player."
 )
 
 if "video_plan" not in st.session_state:
     st.session_state.video_plan = None
 if "video_mp4" not in st.session_state:
     st.session_state.video_mp4 = None
+if "video_music_note" not in st.session_state:
+    st.session_state.video_music_note = ""
 if "editor_nonce" not in st.session_state:
     st.session_state.editor_nonce = 0
 
 
-def _sync_side_lists(plan: dict):
-    left_side = plan.get("left_side", "Left")
-    right_side = plan.get("right_side", "Right")
+def _sync_sides(plan: dict):
     items = plan.get("items", [])
-    plan["left_items"] = [x for x in items if x.get("side") == left_side]
-    plan["right_items"] = [x for x in items if x.get("side") == right_side]
+    plan["left_items"] = [x for x in items if x.get("side") == "Left"][:8]
+    plan["right_items"] = [x for x in items if x.get("side") == "Right"][:8]
 
 
-c_top1, c_top2, c_top3, c_top4 = st.columns([2.0, 0.9, 1.0, 1.0])
+c_top1, c_top2, c_top3 = st.columns([2.2, 1.0, 1.1])
 with c_top1:
     topic = st.text_input("Topic", placeholder="e.g., PAK vs IND")
 with c_top2:
-    img_count = st.selectbox("Wiki Images", options=[7, 8], index=1)
-with c_top3:
     duration_sec = st.selectbox("Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec")
-with c_top4:
-    transition_style = st.selectbox("Transition", options=["Crossfade", "Smooth Wipe"], index=0)
+with c_top3:
+    transition_style = st.selectbox("Transition Effect", options=["Smooth Wipe", "Crossfade", "Slide Reveal"], index=0)
 
-music_file = st.file_uploader("Background Music (Optional — auto beat generated if omitted)", type=["mp3", "wav", "m4a"])
+music_file = st.file_uploader(
+    "Custom Music (Optional — auto-fetches no-copyright track if omitted)",
+    type=["mp3", "wav", "ogg", "m4a"],
+)
 
-if st.button("1. Fetch & Verify 7–8 Wikipedia Images", type="primary"):
+if st.button("1. Fetch & Verify 16 Images (8 Left + 8 Right)", type="primary"):
     if not topic.strip():
         st.error("Please enter a topic first.")
     else:
-        with st.spinner("Fetching and verifying Wikipedia images for the topic..."):
-            st.session_state.video_plan = vbuilder.collect_wiki_images_for_topic(
+        with st.spinner("Fetching and verifying 8 Left + 8 Right images..."):
+            st.session_state.video_plan = vbuilder.collect_sixteen_wiki_images(
                 topic=topic.strip(),
-                target_count=int(img_count),
+                per_side=8,
             )
             st.session_state.video_mp4 = None
+            st.session_state.video_music_note = ""
             st.session_state.editor_nonce += 1
 
 plan = st.session_state.video_plan
 if plan is not None:
+    _sync_sides(plan)
     st.subheader("Idea & Prompt Plan")
     st.info(plan["idea"])
     st.text_area("Generated Video Prompt", value=plan["prompt"], height=120)
 
     items = plan.get("items", [])
-    st.subheader(f"Verified Images ({len(items)} Ready)")
+    st.subheader(
+        f"Verified Images ({len(items)} Total • {len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
+    )
 
     nonce = st.session_state.editor_nonce
     cols = st.columns(4)
@@ -62,7 +67,7 @@ if plan is not None:
 
     for idx, item in enumerate(items):
         with cols[idx % 4]:
-            st.image(item["image"], caption=f"{item['label']} ({item['side']})", use_container_width=True)
+            st.image(item["image"], caption=f"{item['label']} [{item['side']}]", use_container_width=True)
             st.caption(f"✅ {item['status']}")
 
             replacement = st.file_uploader(
@@ -75,7 +80,7 @@ if plan is not None:
                 item["image"] = replacement.getvalue()
                 item["status"] = f"Replaced ({replacement.name})"
                 st.session_state.video_mp4 = None
-                _sync_side_lists(plan)
+                _sync_sides(plan)
                 st.rerun()
 
             if st.button("Remove", key=f"remove_img_{nonce}_{idx}", use_container_width=True):
@@ -85,14 +90,14 @@ if plan is not None:
         items.pop(removed_idx)
         st.session_state.video_mp4 = None
         st.session_state.editor_nonce += 1
-        _sync_side_lists(plan)
+        _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Create 9:16 Video from Verified Images", type="primary"):
+    if st.button("2. Render 9:16 Short with Transitions & Music", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = f".{music_file.name.rsplit('.', 1)[-1].lower()}" if music_file and "." in music_file.name else ".mp3"
-        mp4_out, msg = vbuilder.render_verified_matchup_video(
+        mp4_out, m_note = vbuilder.render_verified_matchup_video(
             plan=plan,
             transition_style=transition_style,
             duration_sec=int(duration_sec),
@@ -104,17 +109,28 @@ if plan is not None:
         prog.empty()
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
-            st.success("9:16 MP4 video generated.")
+            st.session_state.video_music_note = m_note
+            st.success("9:16 MP4 rendered successfully.")
         else:
-            st.warning(msg)
+            st.warning(m_note)
 
 if st.session_state.video_mp4:
-    st.subheader("Final 9:16 Video")
-    st.video(st.session_state.video_mp4)
-    st.download_button(
-        label="Download 9:16 Short (.mp4)",
-        data=st.session_state.video_mp4,
-        file_name="wiki_matchup_short_9x16.mp4",
-        mime="video/mp4",
-        type="primary",
-    )
+    st.subheader("Final 9:16 Video Preview")
+    if st.session_state.video_music_note:
+        st.caption(f"🎵 {st.session_state.video_music_note}")
+
+    # Compact responsive preview container
+    _, vid_col, info_col, _ = st.columns([0.8, 1.3, 1.9, 0.8])
+    with vid_col:
+        st.video(st.session_state.video_mp4)
+    with info_col:
+        st.markdown("**9:16 Split-Screen Short (1080×1920)**")
+        st.write(f"• **Transition:** {transition_style}")
+        st.write(f"• **Duration:** {duration_sec}s")
+        st.download_button(
+            label="Download 9:16 Short (.mp4)",
+            data=st.session_state.video_mp4,
+            file_name="matchup_16_short_9x16.mp4",
+            mime="video/mp4",
+            type="primary",
+        )

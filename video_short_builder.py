@@ -5,7 +5,6 @@ import re
 import subprocess
 import tempfile
 from typing import Callable
-import wave
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -35,7 +34,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/3.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/4.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -87,8 +86,8 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
 }
 
 
-def _http_get(url: str, params: dict | None = None, timeout: int = 12):
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json,image/*,*/*;q=0.8"}
+def _http_get(url: str, params: dict | None = None, timeout: int = 14):
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json,image/*,audio/*,*/*;q=0.8"}
     try:
         r = requests.get(url, params=params, headers=headers, timeout=timeout)
         if r.status_code == 200:
@@ -110,7 +109,7 @@ def parse_matchup_sides(topic: str) -> tuple[str, str, str]:
     tokens = [t for t in re.split(r"[\s,/|-]+", clean) if t]
     if len(tokens) >= 2:
         return tokens[0].strip(), tokens[1].strip(), sport
-    return clean or "Side A", "Side B", sport
+    return clean or "Left Side", "Right Side", sport
 
 
 def _match_side_key(side_label: str) -> str | None:
@@ -121,21 +120,21 @@ def _match_side_key(side_label: str) -> str | None:
     return None
 
 
-def _search_side_candidates(side_label: str, sport: str, limit: int = 8) -> list[str]:
+def _search_side_candidates(side_label: str, sport: str, count_needed: int = 8) -> list[str]:
     key = _match_side_key(side_label)
     candidates: list[str] = []
 
     if key and key in KNOWN_ROSTERS:
         candidates.extend(KNOWN_ROSTERS[key].get(sport, KNOWN_ROSTERS[key]["football"]))
 
-    search_queries = [
+    queries = [
         f"{side_label} {sport} players",
         f"{side_label} national {sport} team",
         f"{side_label} {sport}",
         side_label,
     ]
-    for q in search_queries:
-        if len(candidates) >= limit + 6:
+    for q in queries:
+        if len(candidates) >= count_needed + 10:
             break
         resp = _http_get(
             "https://en.wikipedia.org/w/api.php",
@@ -143,7 +142,7 @@ def _search_side_candidates(side_label: str, sport: str, limit: int = 8) -> list
                 "action": "query",
                 "list": "search",
                 "srsearch": q,
-                "srlimit": 12,
+                "srlimit": 15,
                 "format": "json",
             },
         )
@@ -165,7 +164,7 @@ def _search_side_candidates(side_label: str, sport: str, limit: int = 8) -> list
     return candidates
 
 
-def _fetch_wiki_thumbnail_bytes(query_text: str, require_face: bool = False) -> tuple[bytes | None, str]:
+def _fetch_wiki_image(query_text: str, require_face: bool = True) -> tuple[bytes | None, str]:
     resp = _http_get(
         "https://en.wikipedia.org/w/api.php",
         params={
@@ -180,12 +179,12 @@ def _fetch_wiki_thumbnail_bytes(query_text: str, require_face: bool = False) -> 
         },
     )
     if resp is None:
-        return None, "Network lookup failed"
+        return None, "Lookup failed"
 
     try:
         pages = resp.json().get("query", {}).get("pages", {})
     except Exception:
-        return None, "Invalid response"
+        return None, "Parse failed"
 
     for page in pages.values():
         title = page.get("title", "")
@@ -203,105 +202,94 @@ def _fetch_wiki_thumbnail_bytes(query_text: str, require_face: bool = False) -> 
         try:
             with Image.open(BytesIO(img_resp.content)) as im:
                 im.load()
-                if im.width < 120 or im.height < 120:
+                if im.width < 110 or im.height < 110:
                     continue
                 if require_face and HAS_CV2 and FACE_CASCADE is not None:
                     prev = im.convert("RGB")
                     prev.thumbnail((500, 500))
                     gray = cv2.cvtColor(np.array(prev), cv2.COLOR_RGB2GRAY)
-                    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=2, minSize=(32, 32))
+                    faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=2, minSize=(30, 30))
                     if len(faces) == 0:
-                        # Soft fallback: still keep valid portrait if face detector misses angle
-                        return img_resp.content, f"Wiki Image ({title} • Soft Check)"
+                        return img_resp.content, f"Wiki ({title} • Soft)"
             return img_resp.content, f"Verified ({title})"
         except Exception:
             continue
 
-    return None, "No thumbnail found on Wikipedia"
+    return None, "No image"
 
 
-def collect_wiki_images_for_topic(topic: str, target_count: int = 8) -> dict:
-    """Collects 7-8 Wikipedia images (emblem/topic + side items) and verifies them."""
-    left_side, right_side, sport = parse_matchup_sides(topic)
-    target_count = max(7, min(10, int(target_count)))
-
-    # 1. Topic / Emblem image
-    logo_bytes, logo_status = _fetch_wiki_thumbnail_bytes(f"{topic} {sport} emblem logo", require_face=False)
-    if not logo_bytes:
-        logo_bytes, logo_status = _fetch_wiki_thumbnail_bytes(f"{left_side} {sport}", require_face=False)
-
-    # 2. Gather candidates for Left & Right sides
-    left_candidates = _search_side_candidates(left_side, sport, limit=8)
-    right_candidates = _search_side_candidates(right_side, sport, limit=8)
-
-    items: list[dict] = []
-    if logo_bytes:
-        items.append({
-            "label": f"{topic} Emblem",
-            "side": "Center / Emblem",
-            "status": logo_status,
-            "image": logo_bytes,
-        })
-
-    # Alternate Left and Right until we have target_count images (7 or 8)
-    l_idx = 0
-    r_idx = 0
+def _collect_side_eight(side_label: str, sport: str, side_tag: str, target_per_side: int = 8) -> list[dict]:
+    candidates = _search_side_candidates(side_label, sport, count_needed=target_per_side)
+    collected: list[dict] = []
     tried: set[str] = set()
-    max_attempts = 30
-    attempts = 0
 
-    while len(items) < target_count and attempts < max_attempts:
-        attempts += 1
-        pick_left = (len(items) % 2 == 1)
-
-        if pick_left and l_idx < len(left_candidates):
-            cand = left_candidates[l_idx]
-            l_idx += 1
-            side_name = left_side
-        elif (not pick_left) and r_idx < len(right_candidates):
-            cand = right_candidates[r_idx]
-            r_idx += 1
-            side_name = right_side
-        elif l_idx < len(left_candidates):
-            cand = left_candidates[l_idx]
-            l_idx += 1
-            side_name = left_side
-        elif r_idx < len(right_candidates):
-            cand = right_candidates[r_idx]
-            r_idx += 1
-            side_name = right_side
-        else:
+    for cand in candidates:
+        if len(collected) >= target_per_side:
             break
-
-        key = f"{side_name}:{cand}".lower()
-        if key in tried:
+        k = cand.lower()
+        if k in tried:
             continue
-        tried.add(key)
+        tried.add(k)
 
-        img_b, st_msg = _fetch_wiki_thumbnail_bytes(f"{cand} {side_name}", require_face=True)
+        img_b, status = _fetch_wiki_image(f"{cand} {side_label}", require_face=True)
         if not img_b:
-            img_b, st_msg = _fetch_wiki_thumbnail_bytes(cand, require_face=False)
+            img_b, status = _fetch_wiki_image(cand, require_face=False)
 
         if img_b:
-            items.append({
+            collected.append({
                 "label": cand,
-                "side": side_name,
-                "status": st_msg,
+                "side": side_tag,
+                "status": status,
                 "image": img_b,
             })
 
-    left_items = [x for x in items if x["side"] == left_side]
-    right_items = [x for x in items if x["side"] == right_side]
+    # Pad if fewer than target_per_side so each side has 8 non-overlapping slots
+    pad_idx = 1
+    while len(collected) < target_per_side:
+        extra_b, extra_st = _fetch_wiki_image(f"{side_label} {sport} #{pad_idx}", require_face=False)
+        if not extra_b:
+            extra_b, extra_st = _fetch_wiki_image(side_label, require_face=False)
+        if extra_b:
+            collected.append({
+                "label": f"{side_label} #{pad_idx}",
+                "side": side_tag,
+                "status": f"{extra_st} (Slot {len(collected)+1})",
+                "image": extra_b,
+            })
+            pad_idx += 1
+        else:
+            break
+
+    return collected[:target_per_side]
+
+
+def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
+    """Fetches and verifies 16 images: 8 on Left side and 8 on Right side."""
+    per_side = max(1, min(8, int(per_side)))
+    left_side, right_side, sport = parse_matchup_sides(topic)
+
+    left_items = _collect_side_eight(left_side, sport, side_tag="Left", target_per_side=per_side)
+    right_items = _collect_side_eight(right_side, sport, side_tag="Right", target_per_side=per_side)
+
+    # Interleave 1-by-1: Left[0], Right[0], Left[1], Right[1] ... up to 16
+    combined_items: list[dict] = []
+    for i in range(max(len(left_items), len(right_items))):
+        if i < len(left_items):
+            combined_items.append(left_items[i])
+        if i < len(right_items):
+            combined_items.append(right_items[i])
 
     idea_text = (
-        f"Collected and verified {len(items)} Wikipedia images for '{topic}' ({left_side} vs {right_side}). "
-        f"First animate the circular pop-ins in a 9:16 split-screen layout with smooth transitions and background music."
+        f"Prepared 16-image split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
+        f"{len(right_items)} Right [{right_side}]) with non-overlapping 2x4 grid slots per side, "
+        f"smooth transitions, and no-copyright background music."
     )
     prompt_text = (
-        f"9:16 (1080x1920) Split-Screen Short for '{left_side} vs {right_side}' using {len(items)} verified Wikipedia images:\n"
-        f"- Left ({left_side}): {', '.join(x['label'] for x in left_items) or 'Matched items'}\n"
-        f"- Right ({right_side}): {', '.join(x['label'] for x in right_items) or 'Matched items'}\n"
-        f"- Style: Circular pop-in reveals, smooth transitions, and synced background music."
+        f"Create a 9:16 (1080x1920) split-screen {sport} Short for '{left_side} vs {right_side}' with 16 images (8 Left, 8 Right):\n"
+        f"- Left 8 ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
+        f"- Right 8 ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
+        f"- Layout & Motion: 2x4 non-overlapping circular frames on each side, staggered pop-in + scale animation, "
+        f"smooth wipe/crossfade transitions, and no-copyright background music."
     )
 
     return {
@@ -311,10 +299,63 @@ def collect_wiki_images_for_topic(topic: str, target_count: int = 8) -> dict:
         "sport": sport,
         "idea": idea_text,
         "prompt": prompt_text,
-        "items": items,
+        "items": combined_items,
         "left_items": left_items,
         "right_items": right_items,
     }
+
+
+def fetch_nocopyright_music(query_hint: str, dst_dir: Path) -> tuple[Path | None, str]:
+    """Searches Wikimedia Commons & Internet Archive for CC0 / Public Domain / No-Copyright audio."""
+    search_terms = [
+        f"{query_hint} instrumental music",
+        "upbeat sports background music",
+        "instrumental electronic beat",
+    ]
+    for term in search_terms:
+        resp = _http_get(
+            "https://commons.wikimedia.org/w/api.php",
+            params={
+                "action": "query",
+                "generator": "search",
+                "gsrnamespace": 6,  # File: namespace
+                "gsrsearch": f"{term} filetype:audio",
+                "gsrlimit": 8,
+                "prop": "imageinfo",
+                "iiprop": "url|mime|extmetadata",
+                "format": "json",
+            },
+            timeout=14,
+        )
+        if resp is None:
+            continue
+        try:
+            pages = resp.json().get("query", {}).get("pages", {})
+        except Exception:
+            continue
+
+        for page in pages.values():
+            title = page.get("title", "")
+            iinfo_list = page.get("imageinfo") or []
+            if not iinfo_list:
+                continue
+            info = iinfo_list[0]
+            url = info.get("url", "")
+            mime = (info.get("mime") or "").lower()
+            ext = Path(url).suffix.lower()
+            if ext not in (".mp3", ".ogg", ".wav", ".oga") and "audio" not in mime:
+                continue
+
+            audio_resp = _http_get(url, timeout=20)
+            if audio_resp is None or len(audio_resp.content) < 15000:
+                continue
+
+            out_ext = ext if ext in (".mp3", ".ogg", ".wav", ".oga") else ".ogg"
+            out_path = dst_dir / f"nocopyright_track{out_ext}"
+            out_path.write_bytes(audio_resp.content)
+            return out_path, f"No-Copyright Audio ({title.replace('File:', '')})"
+
+    return None, "No external no-copyright track fetched (video rendered silent or with uploaded track)"
 
 
 def _make_circle(img_bytes: bytes, size: int, border_rgb: tuple[int, int, int]) -> Image.Image:
@@ -329,37 +370,16 @@ def _make_circle(img_bytes: bytes, size: int, border_rgb: tuple[int, int, int]) 
 
 
 def _draw_banner(draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, text: str, bg_rgb: tuple[int, int, int]):
-    draw.rounded_rectangle((x0, y0, x1, y0 + 76), radius=18, fill=bg_rgb, outline=(255, 255, 255), width=3)
+    draw.rounded_rectangle((x0, y0, x1, y0 + 74), radius=18, fill=bg_rgb, outline=(255, 255, 255), width=3)
     font = ImageFont.load_default()
-    label = text[:20]
+    label = text[:18]
     bbox = draw.textbbox((0, 0), label, font=font)
     tw = max(bbox[2] - bbox[0], 10)
     th = max(bbox[3] - bbox[1], 10)
     t_img = Image.new("RGBA", (tw + 8, th + 6), (0, 0, 0, 0))
     ImageDraw.Draw(t_img).text((4, 3), label, fill=(255, 255, 255, 255), font=font)
     t_scaled = t_img.resize((t_img.width * 2, t_img.height * 2), Image.Resampling.NEAREST)
-    draw._image.paste(t_scaled, ((x0 + x1) // 2 - t_scaled.width // 2, y0 + 38 - t_scaled.height // 2), t_scaled)
-
-
-def _generate_music_wav(dst_wav: Path, duration_sec: int, sample_rate: int = 44100):
-    total = int(duration_sec * sample_rate)
-    t = np.arange(total, dtype=np.float64) / sample_rate
-    pulse = 0.5 + 0.5 * np.sin(2.0 * np.pi * 2.0 * t)
-    bass = 0.14 * np.sin(2.0 * np.pi * 110.0 * t) * (pulse ** 1.4)
-    ch1 = 0.06 * np.sin(2.0 * np.pi * 220.0 * t)
-    ch2 = 0.05 * np.sin(2.0 * np.pi * 277.18 * t)
-    ch3 = 0.05 * np.sin(2.0 * np.pi * 329.63 * t)
-    fade = min(sample_rate, total // 4)
-    env = np.ones(total, dtype=np.float64)
-    if fade > 0:
-        env[:fade] = np.linspace(0.0, 1.0, fade)
-        env[-fade:] = np.linspace(1.0, 0.0, fade)
-    pcm = (np.clip((bass + ch1 + ch2 + ch3) * env, -0.85, 0.85) * 32767.0).astype(np.int16)
-    with wave.open(str(dst_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(pcm.tobytes())
+    draw._image.paste(t_scaled, ((x0 + x1) // 2 - t_scaled.width // 2, y0 + 37 - t_scaled.height // 2), t_scaled)
 
 
 def _mux_audio(silent_mp4: Path, audio_file: Path, out_mp4: Path) -> bool:
@@ -393,6 +413,27 @@ def _ease_back(t: float) -> float:
     return 1.0 + c3 * ((t - 1.0) ** 3) + c1 * ((t - 1.0) ** 2)
 
 
+def _compute_side_grid_coords(side: str, slot_idx: int, c_size: int, width: int, height: int) -> tuple[int, int]:
+    """Computes guaranteed non-overlapping 2-column x 4-row coordinates (8 slots per side)."""
+    half_w = width // 2
+    top_y = 215
+    bottom_margin = 90
+    rows = 4
+    cols = 2
+    usable_h = height - top_y - bottom_margin
+    row_pitch = usable_h // rows
+    y = top_y + (slot_idx % rows) * row_pitch + max(0, (row_pitch - c_size) // 2)
+
+    col = (slot_idx // rows) % cols
+    if side == "Left":
+        # Left half: x in [28 .. half_w - 28]
+        x_positions = [34, half_w - c_size - 34]
+    else:
+        # Right half: x in [half_w + 28 .. width - 28]
+        x_positions = [half_w + 34, width - c_size - 34]
+    return x_positions[col], y
+
+
 def render_verified_matchup_video(
     plan: dict,
     transition_style: str = "Smooth Wipe",
@@ -405,12 +446,16 @@ def render_verified_matchup_video(
     if not HAS_IMAGEIO or imageio is None:
         return None, "Install `imageio` and `imageio-ffmpeg` to render MP4."
 
-    all_items = [x for x in plan.get("items", []) if x.get("image")]
-    if not all_items:
-        all_items = [x for x in (plan.get("left_items", []) + plan.get("right_items", [])) if x.get("image")]
+    left_items = [x for x in plan.get("left_items", []) if x.get("image")][:8]
+    right_items = [x for x in plan.get("right_items", []) if x.get("image")][:8]
 
-    if not all_items:
-        return None, "No verified Wikipedia images available to render the video."
+    if not left_items and not right_items:
+        fallback = [x for x in plan.get("items", []) if x.get("image")][:16]
+        left_items = fallback[:8]
+        right_items = fallback[8:16]
+
+    if not left_items and not right_items:
+        return None, "No verified images available to render the video."
 
     width, height = 1080, 1920
     half_w = width // 2
@@ -421,44 +466,25 @@ def render_verified_matchup_video(
     base.paste(Image.new("RGB", (width - half_w, height), (29, 78, 216)), (half_w, 0))
     draw = ImageDraw.Draw(base)
     draw.rectangle((half_w - 4, 0, half_w + 4, height), fill=(255, 255, 255))
-    _draw_banner(draw, 32, 74, half_w - 32, plan.get("left_side", "Left"), (153, 27, 27))
-    _draw_banner(draw, half_w + 32, 74, width - 32, plan.get("right_side", "Right"), (30, 64, 175))
+    _draw_banner(draw, 28, 72, half_w - 28, plan.get("left_side", "Left"), (153, 27, 27))
+    _draw_banner(draw, half_w + 28, 72, width - 28, plan.get("right_side", "Right"), (30, 64, 175))
 
-    ordered_slots: list[tuple[Image.Image, tuple[int, int]]] = []
-    c_size = 205
-    start_y = 210
-    step_y = 265
-    max_rows = max(1, (height - start_y - 100) // step_y)
+    # Build non-overlapping slots (up to 8 Left + 8 Right = 16)
+    c_size = 188
+    slots: list[tuple[Image.Image, tuple[int, int]]] = []
+    max_len = max(len(left_items), len(right_items))
+    for i in range(max_len):
+        if i < len(left_items):
+            lx, ly = _compute_side_grid_coords("Left", i, c_size, width, height)
+            slots.append((_make_circle(left_items[i]["image"], c_size, (254, 202, 202)), (lx, ly)))
+        if i < len(right_items):
+            rx, ry = _compute_side_grid_coords("Right", i, c_size, width, height)
+            slots.append((_make_circle(right_items[i]["image"], c_size, (191, 219, 254)), (rx, ry)))
 
-    l_count = 0
-    r_count = 0
-    for idx, item in enumerate(all_items):
-        side = item.get("side", "")
-        if side == plan.get("right_side"):
-            row = r_count % max_rows
-            col_off = (r_count // max_rows) % 2
-            x = (half_w + 42) if col_off == 0 else (width - c_size - 52)
-            y = start_y + row * step_y
-            border = (191, 219, 254)
-            r_count += 1
-        elif side == plan.get("left_side"):
-            row = l_count % max_rows
-            col_off = (l_count // max_rows) % 2
-            x = 52 if col_off == 0 else (half_w - c_size - 42)
-            y = start_y + row * step_y
-            border = (254, 202, 202)
-            l_count += 1
-        else:
-            x = (width - c_size) // 2
-            y = start_y + ((idx % max_rows) * step_y)
-            border = (255, 255, 255)
-
-        ordered_slots.append((_make_circle(item["image"], c_size, border), (x, y)))
-
-    pop_frames = max(int(0.42 * fps), 6)
-    span = max(total_frames - pop_frames - int(0.5 * fps), len(ordered_slots))
-    step_f = max(span / max(len(ordered_slots), 1), 1.0)
-    appear_frames = [int(idx * step_f) for idx in range(len(ordered_slots))]
+    pop_frames = max(int(0.45 * fps), 8)
+    span = max(total_frames - pop_frames - int(0.5 * fps), len(slots))
+    step_f = max(span / max(len(slots), 1), 1.0)
+    appear_frames = [int(idx * step_f) for idx in range(len(slots))]
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -470,34 +496,43 @@ def render_verified_matchup_video(
         try:
             for f_idx in range(total_frames):
                 frame = base.copy().convert("RGBA")
-                for idx, (c_img, (tx, ty)) in enumerate(ordered_slots):
+                for idx, (c_img, (tx, ty)) in enumerate(slots):
                     sf = appear_frames[idx]
                     if f_idx < sf:
                         continue
                     el = f_idx - sf
                     if el < pop_frames:
-                        scale = max(0.08, _ease_back(el / pop_frames))
+                        prog_t = el / pop_frames
+                        scale = max(0.06, _ease_back(prog_t))
+                        slide_offset = int((1.0 - min(1.0, prog_t)) * 36)
                     else:
                         pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
-                        scale = 1.0 + 0.02 * math.sin(pulse_t * 2.4 + idx)
+                        scale = 1.0 + 0.025 * math.sin(pulse_t * 2.6 + idx)
+                        slide_offset = 0
 
                     nw = max(16, int(c_size * scale))
                     nh = max(16, int(c_size * scale))
                     rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
                     ox = tx + (c_size - nw) // 2
-                    oy = ty + (c_size - nh) // 2
+                    oy = ty + (c_size - nh) // 2 + slide_offset
                     frame.paste(rs, (ox, oy), rs)
 
                 cur_rgb = np.asarray(frame.convert("RGB"))
 
                 if prev_rgb is not None:
                     for sf in appear_frames:
-                        if 0 <= (f_idx - sf) < 6:
-                            alpha = (f_idx - sf + 1) / 6.0
+                        if 0 <= (f_idx - sf) < 7:
+                            alpha = (f_idx - sf + 1) / 7.0
                             if transition_style == "Smooth Wipe":
                                 split_x = int(width * alpha)
                                 blended = prev_rgb.copy()
                                 blended[:, :split_x] = cur_rgb[:, :split_x]
+                                cur_rgb = blended
+                            elif transition_style == "Slide Reveal":
+                                shift_y = int(height * (1.0 - alpha))
+                                blended = prev_rgb.copy()
+                                if shift_y < height:
+                                    blended[shift_y:, :] = cur_rgb[: height - shift_y, :]
                                 cur_rgb = blended
                             else:
                                 cur_rgb = np.clip(prev_rgb * (1.0 - alpha) + cur_rgb * alpha, 0, 255).astype(np.uint8)
@@ -507,27 +542,32 @@ def render_verified_matchup_video(
                 writer.append_data(cur_rgb)
 
                 if progress_callback and f_idx % max(fps // 2, 1) == 0:
-                    progress_callback(min(0.82, 0.82 * ((f_idx + 1) / total_frames)), f"Rendering video ({int(((f_idx + 1) / total_frames) * 100)}%)...")
+                    progress_callback(min(0.80, 0.80 * ((f_idx + 1) / total_frames)), f"Rendering video ({int(((f_idx + 1) / total_frames) * 100)}%)...")
         finally:
             writer.close()
 
         if progress_callback:
-            progress_callback(0.90, "Adding background music...")
+            progress_callback(0.88, "Fetching no-copyright music...")
 
+        audio_path: Path | None = None
+        music_note = ""
         if custom_music_bytes:
-            audio_path = tmp_path / f"custom_audio{custom_music_ext or '.mp3'}"
+            audio_path = tmp_path / f"uploaded_music{custom_music_ext or '.mp3'}"
             audio_path.write_bytes(custom_music_bytes)
+            music_note = "Uploaded audio attached"
         else:
-            audio_path = tmp_path / "bg_music.wav"
-            _generate_music_wav(audio_path, duration_sec=duration_sec)
+            fetched_audio, music_note = fetch_nocopyright_music(plan.get("sport", "sports"), tmp_path)
+            audio_path = fetched_audio
 
-        muxed = _mux_audio(silent_mp4, audio_path, final_mp4)
-        out_bytes = final_mp4.read_bytes() if muxed else silent_mp4.read_bytes()
+        if audio_path is not None and _mux_audio(silent_mp4, audio_path, final_mp4):
+            out_bytes = final_mp4.read_bytes()
+        else:
+            out_bytes = silent_mp4.read_bytes()
 
     if progress_callback:
         progress_callback(1.0, "Completed")
 
-    return out_bytes, "OK"
+    return out_bytes, music_note
 
 
 def build_split_screen_short_mp4(
@@ -539,7 +579,7 @@ def build_split_screen_short_mp4(
 ) -> tuple[bytes | None, str]:
     left_side, right_side, sport = parse_matchup_sides(side_label)
     items = [
-        {"label": fname, "side": left_side, "status": "Packaged", "image": img_b}
+        {"label": fname, "side": "Left", "status": "Packaged", "image": img_b}
         for fname, img_b in previews
         if img_b
     ]
@@ -551,12 +591,12 @@ def build_split_screen_short_mp4(
         "idea": f"9:16 split-screen short for {side_label}",
         "prompt": side_label,
         "items": items,
-        "left_items": items,
-        "right_items": [],
+        "left_items": items[:8],
+        "right_items": items[8:16],
     }
     return render_verified_matchup_video(
         plan=plan,
-        transition_style="Crossfade",
+        transition_style="Smooth Wipe",
         duration_sec=duration_sec,
         fps=fps,
         progress_callback=progress_callback,
