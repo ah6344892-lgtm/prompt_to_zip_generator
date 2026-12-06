@@ -36,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/10.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/11.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -387,7 +387,6 @@ def _collect_side_unique(
 
 
 def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
-    """Fetches and verifies unique images (up to 8 per side, default 7 per side) on every run."""
     per_side = max(1, min(8, int(per_side)))
     left_side, right_side, sport = parse_matchup_sides(topic)
     rng = random.Random()
@@ -422,14 +421,14 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
 
     idea_text = (
         f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
-        f"{len(right_items)} Right [{right_side}]): unique images per run, individual slot selection, "
+        f"{len(right_items)} Right [{right_side}]): unique images per run, smart face centering, "
         f"zig-zag circular stack, mid-video blur callout, and faded uploaded music."
     )
     prompt_text = (
         f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Editing: Selected unique images only, zig-zag pop-ins, blur callout, smooth audio fade."
+        f"- Editing: Selected unique images only, face-centered circles, blur callout, smooth audio fade."
     )
 
     return {
@@ -443,6 +442,24 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
         "left_items": left_items,
         "right_items": right_items,
     }
+
+
+def _detect_face_centering(rgb_img: Image.Image) -> tuple[float, float]:
+    if not HAS_CV2 or FACE_CASCADE is None:
+        return (0.5, 0.22)
+    try:
+        prev = rgb_img.copy()
+        prev.thumbnail((420, 420))
+        gray = cv2.cvtColor(np.array(prev), cv2.COLOR_RGB2GRAY)
+        faces = FACE_CASCADE.detectMultiScale(gray, scaleFactor=1.12, minNeighbors=2, minSize=(24, 24))
+        if len(faces) > 0:
+            x, y, w, h = max(faces, key=lambda r: r[2] * r[3])
+            cx = min(0.85, max(0.15, float((x + w * 0.5) / max(prev.width, 1))))
+            cy = min(0.75, max(0.12, float((y + h * 0.42) / max(prev.height, 1))))
+            return (cx, cy)
+    except Exception:
+        pass
+    return (0.5, 0.22)
 
 
 def _apply_visual_filter(img: Image.Image, filter_name: str) -> Image.Image:
@@ -495,8 +512,9 @@ def _make_pro_card(
             disc = Image.new("RGB", (size, size), (255, 255, 255))
             disc.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2))
         else:
+            focus = _detect_face_centering(filtered)
             disc = ImageOps.fit(
-                filtered, (size, size), method=Image.Resampling.LANCZOS, centering=(0.5, 0.2)
+                filtered, (size, size), method=Image.Resampling.LANCZOS, centering=focus
             )
 
     mask = Image.new("L", (size, size), 0)
@@ -653,6 +671,37 @@ def _render_callout_overlay(
     return overlay
 
 
+def _render_finale_banner(
+    width: int, height: int, left_side: str, right_side: str, accent_rgb: tuple[int, int, int]
+) -> Image.Image:
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 95))
+    draw = ImageDraw.Draw(overlay)
+    bw, bh = 860, 150
+    x0 = (width - bw) // 2
+    y0 = height - bh - 70
+    x1 = x0 + bw
+    y1 = y0 + bh
+    draw.rounded_rectangle(
+        (x0, y0, x1, y1),
+        radius=26,
+        fill=(10, 15, 29, 240),
+        outline=(*accent_rgb, 255),
+        width=4,
+    )
+    f_main = _load_ttf(30)
+    f_sub = _load_ttf(20)
+    txt1 = f"{left_side.upper()}  VS  {right_side.upper()}"
+    b1 = draw.textbbox((0, 0), txt1, font=f_main)
+    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
+    draw.text(((width - w1) // 2, y0 + 28), txt1, fill=(255, 255, 255, 255), font=f_main)
+
+    txt2 = "WHO TAKES THE CROWN? COMMENT BELOW"
+    b2 = draw.textbbox((0, 0), txt2, font=f_sub)
+    w2 = b2[2] - b2[0]
+    draw.text(((width - w2) // 2, y0 + 84), txt2, fill=(*accent_rgb, 255), font=f_sub)
+    return overlay
+
+
 def _mux_audio(
     silent_mp4: Path,
     audio_file: Path,
@@ -757,6 +806,7 @@ def render_verified_matchup_video(
     left_side = plan.get("left_side", "Left")
     right_side = plan.get("right_side", "Right")
     base = _build_split_arena_canvas(width, height, left_side, right_side, accent_rgb)
+    finale_overlay = _render_finale_banner(width, height, left_side, right_side, accent_rgb)
 
     emblem_sz = 136
     portrait_sz = 152 if cap_side >= 7 else 160
@@ -827,6 +877,7 @@ def render_verified_matchup_video(
     blur_start = int(total_frames * 0.42)
     blur_end = min(total_frames - max(int(1.5 * fps), 18), blur_start + blur_duration)
     blur_end = max(blur_start + 12, blur_end)
+    finale_start = max(blur_end + int(0.8 * fps), int(total_frames * 0.86))
 
     pop_frames = max(int(0.45 * fps), 8)
 
@@ -834,11 +885,11 @@ def render_verified_matchup_video(
     left_step = max(left_span / max(len(left_slots), 1), 1.0)
     left_appear = [int(i * left_step) for i in range(len(left_slots))]
 
-    right_span = max(total_frames - blur_end - pop_frames - 4, max(len(right_slots), 1))
+    right_span = max(finale_start - blur_end - pop_frames - 4, max(len(right_slots), 1))
     right_step = max(right_span / max(len(right_slots), 1), 1.0)
     right_appear = [blur_end + int(i * right_step) for i in range(len(right_slots))]
 
-    transition_triggers = sorted(set(left_appear + [blur_start, blur_end] + right_appear))
+    transition_triggers = sorted(set(left_appear + [blur_start, blur_end, finale_start] + right_appear))
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -922,6 +973,8 @@ def render_verified_matchup_video(
                     )
                     overlay = _render_callout_overlay(width, height, max(0.2, callout_scale), accent_rgb)
                     frame = Image.alpha_composite(blurred_bg, overlay)
+                elif f_idx >= finale_start:
+                    frame = Image.alpha_composite(frame, finale_overlay)
 
                 cur_rgb = np.asarray(frame.convert("RGB"))
 

@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Select 7 (or up to 8) images per side, check/uncheck individual slots, reorder or replace images, "
-    "and render a pro 9:16 Short with transitions, color filters, and faded uploaded music."
+    "Pro 9:16 studio: fetch unique images (default 7 per side), add custom images, "
+    "filter/reorder/replace slots, and render with face centering, finale card, and faded music."
 )
 
 PRESET_TOPICS = [
@@ -26,8 +26,12 @@ if "editor_nonce" not in st.session_state:
     st.session_state.editor_nonce = 0
 if "topic_input" not in st.session_state:
     st.session_state.topic_input = ""
-if "last_preset" not in st.session_state:
-    st.session_state.last_preset = "Custom Topic..."
+
+
+def _on_preset_change():
+    chosen = st.session_state.get("preset_selector", "Custom Topic...")
+    if chosen != "Custom Topic...":
+        st.session_state.topic_input = chosen
 
 
 def _sync_sides(plan: dict):
@@ -36,13 +40,15 @@ def _sync_sides(plan: dict):
     plan["right_items"] = [x for x in items if x.get("side") == "Right"]
 
 
-p_col, t_col, n_col = st.columns([1.1, 2.0, 1.0])
+p_col, t_col, n_col = st.columns([1.15, 2.0, 0.95])
 with p_col:
-    chosen_preset = st.selectbox("Quick Preset", options=PRESET_TOPICS, index=0)
-    if chosen_preset != st.session_state.last_preset:
-        st.session_state.last_preset = chosen_preset
-        if chosen_preset != "Custom Topic...":
-            st.session_state.topic_input = chosen_preset
+    st.selectbox(
+        "Quick Preset",
+        options=PRESET_TOPICS,
+        index=0,
+        key="preset_selector",
+        on_change=_on_preset_change,
+    )
 with t_col:
     topic = st.text_input(
         "Matchup Topic",
@@ -54,7 +60,7 @@ with n_col:
         "Images Per Side",
         options=[7, 8, 6, 5],
         index=0,
-        format_func=lambda n: f"{n} / Side ({n*2} Max)",
+        format_func=lambda n: f"{n} / Side",
     )
 
 c1, c2, c3, c4 = st.columns(4)
@@ -110,13 +116,43 @@ if plan is not None:
     st.info(plan["idea"])
     st.text_area("Generated Video Prompt", value=plan["prompt"], height=105)
 
+    with st.expander("Add Custom Image Slot (Left or Right)"):
+        add_c1, add_c2, add_c3 = st.columns([1.4, 1.0, 1.6])
+        with add_c1:
+            custom_name = st.text_input("Player / Item Name", placeholder="e.g., Custom Star", key="custom_img_name")
+        with add_c2:
+            custom_side = st.selectbox("Target Side", options=["Left", "Right"], index=0, key="custom_img_side")
+        with add_c3:
+            custom_upload = st.file_uploader(
+                "Upload Image",
+                type=["png", "jpg", "jpeg", "webp"],
+                key=f"custom_add_uploader_{st.session_state.editor_nonce}",
+            )
+        if custom_upload is not None and st.button("Append Custom Image", key="append_custom_btn"):
+            raw_c = custom_upload.getvalue()
+            clean_lbl = custom_name.strip() or custom_upload.name.rsplit(".", 1)[0]
+            items.append(
+                {
+                    "label": clean_lbl,
+                    "side": custom_side,
+                    "status": f"Custom ({custom_upload.name})",
+                    "image": raw_c,
+                    "sig": vbuilder._image_signature(raw_c),
+                    "selected": True,
+                }
+            )
+            st.session_state.video_mp4 = None
+            st.session_state.editor_nonce += 1
+            _sync_sides(plan)
+            st.rerun()
+
     selected_total = sum(1 for x in items if x.get("selected", True))
     st.subheader(
-        f"Image Selection & Editor ({selected_total} Selected / {len(items)} Fetched • "
+        f"Image Selection & Editor ({selected_total} Selected / {len(items)} Total • "
         f"{len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
     )
 
-    bulk_c1, bulk_c2, f_col1, f_col2 = st.columns([0.9, 0.9, 1.0, 1.4])
+    bulk_c1, bulk_c2, f_col1, f_col2 = st.columns([0.9, 1.0, 1.0, 1.3])
     with bulk_c1:
         if st.button("Select All", use_container_width=True):
             for it in items:
@@ -124,7 +160,7 @@ if plan is not None:
             st.session_state.video_mp4 = None
             st.rerun()
     with bulk_c2:
-        if st.button("Select First 7/Side", use_container_width=True):
+        if st.button(f"Select {images_per_side}/Side", use_container_width=True):
             l_seen = 0
             r_seen = 0
             for it in items:
@@ -261,6 +297,7 @@ if st.session_state.video_mp4:
     if st.session_state.video_music_note:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
+    size_mb = len(st.session_state.video_mp4) / (1024 * 1024)
     _, vid_col, info_col, _ = st.columns([1.5, 1.0, 1.5, 1.5])
     with vid_col:
         st.video(st.session_state.video_mp4, width=260, loop=False)
@@ -269,7 +306,7 @@ if st.session_state.video_mp4:
         st.write(f"• **Images / Side:** {images_per_side}")
         st.write(f"• **Filter & Trim:** {visual_filter} • {accent_color}")
         st.write(f"• **Transition:** {transition_style}")
-        st.write(f"• **Duration:** {duration_sec}s")
+        st.write(f"• **Duration & Size:** {duration_sec}s • {size_mb:.2f} MB")
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
