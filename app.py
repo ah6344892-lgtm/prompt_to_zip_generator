@@ -6,6 +6,7 @@ from PIL import Image
 import streamlit as st
 
 import prompt_to_zip as core
+import video_short_builder as vbuilder
 
 # ==============================================================================
 # 1. DEMO & PRESET SCRIPTS
@@ -98,6 +99,8 @@ if "prompt_input" not in st.session_state:
     st.session_state.prompt_input = ""
 if "last_result" not in st.session_state:
     st.session_state.last_result = None
+if "last_mp4" not in st.session_state:
+    st.session_state.last_mp4 = None
 if "demo_notice" not in st.session_state:
     st.session_state.demo_notice = ""
 if "selected_theme" not in st.session_state:
@@ -112,6 +115,8 @@ if "size_option_state" not in st.session_state:
     st.session_state.size_option_state = list(core.SIZE_PRESETS.keys())[0]
 if "fit_mode_state" not in st.session_state:
     st.session_state.fit_mode_state = "Smart Cover Crop"
+if "short_duration" not in st.session_state:
+    st.session_state.short_duration = 20
 
 
 def get_demo_prompt_from_file() -> tuple[str, str]:
@@ -166,7 +171,6 @@ def _reformat_existing_result(
     new_size_option: str,
     new_fit_mode: str,
 ) -> dict[str, Any]:
-    """Re-applies Resolution & Framing Style to already downloaded images and rebuilds the ZIP."""
     raw_items: list[tuple[str, bytes, bool]] | None = result_data.get("_raw_sources")
     if not raw_items:
         return result_data
@@ -292,7 +296,6 @@ def inject_clean_css(theme_mode: str):
                 max-width: 1180px;
             }}
 
-            /* Top Status Pill */
             .island-wrap {{
                 display: flex;
                 justify-content: center;
@@ -337,7 +340,6 @@ def inject_clean_css(theme_mode: str):
                 line-height: 1.3;
             }}
 
-            /* Hero Header */
             .hero-wrap {{
                 text-align: center;
                 margin-top: 0;
@@ -358,13 +360,12 @@ def inject_clean_css(theme_mode: str):
             .hero-subtitle {{
                 font-size: 0.95rem;
                 color: var(--ink-secondary);
-                max-width: 680px;
+                max-width: 700px;
                 margin: 0 auto;
                 padding: 0;
                 line-height: 1.55;
             }}
 
-            /* Stepper Row */
             .stepper-wrap {{
                 display: flex;
                 justify-content: center;
@@ -416,7 +417,6 @@ def inject_clean_css(theme_mode: str):
                 line-height: 1;
             }}
 
-            /* Main Section Cards */
             .glass-card {{
                 background: var(--bg-surface);
                 border: 1px solid var(--border-main);
@@ -439,7 +439,6 @@ def inject_clean_css(theme_mode: str):
                 line-height: 1.3;
             }}
 
-            /* Form Labels */
             .stSelectbox label,
             .stTextArea label {{
                 font-size: 0.74rem !important;
@@ -451,7 +450,6 @@ def inject_clean_css(theme_mode: str):
                 padding: 0 !important;
             }}
 
-            /* Select Box */
             div[data-baseweb="select"] > div {{
                 background-color: var(--bg-field) !important;
                 background: var(--bg-field) !important;
@@ -478,7 +476,6 @@ def inject_clean_css(theme_mode: str):
                 fill: var(--ink-primary) !important;
             }}
 
-            /* Dropdown Popover */
             div[data-baseweb="popover"] > div,
             div[data-baseweb="menu"],
             ul[role="listbox"] {{
@@ -505,7 +502,6 @@ def inject_clean_css(theme_mode: str):
                 font-weight: 600 !important;
             }}
 
-            /* Prompt Header & TextArea */
             .input-shell-bar {{
                 display: flex;
                 justify-content: space-between;
@@ -557,7 +553,6 @@ def inject_clean_css(theme_mode: str):
                 color: var(--ink-muted) !important;
             }}
 
-            /* Live Roster Panel */
             .roster-box {{
                 background: var(--bg-field);
                 border: 1px solid var(--border-main);
@@ -633,7 +628,6 @@ def inject_clean_css(theme_mode: str):
                 text-align: center;
             }}
 
-            /* Action Buttons */
             .action-row-spacer {{
                 height: 14px;
             }}
@@ -675,7 +669,6 @@ def inject_clean_css(theme_mode: str):
                 color: var(--btn-secondary-ink) !important;
             }}
 
-            /* Summary Stat Cards */
             .bento-card {{
                 background: var(--bg-field);
                 border: 1px solid var(--border-main);
@@ -706,7 +699,6 @@ def inject_clean_css(theme_mode: str):
                 word-break: break-word;
             }}
 
-            /* Tabs Bar */
             .stTabs [data-baseweb="tab-list"] {{
                 gap: 6px;
                 background: var(--bg-subtle);
@@ -733,7 +725,6 @@ def inject_clean_css(theme_mode: str):
                 border: 1px solid var(--border-main) !important;
             }}
 
-            /* Gallery Cards & Metadata */
             .asset-meta {{
                 font-family: 'JetBrains Mono', monospace;
                 font-size: 0.72rem;
@@ -787,14 +778,14 @@ st.markdown(
     </div>
     <div class="hero-wrap">
         <h1 class="hero-title">AI Asset Pack Studio</h1>
-        <p class="hero-subtitle">System, Light, and Dark modes with clean spacing, full readability, rotating player portraits, and live resolution & framing updates on gallery images and ZIP exports.</p>
+        <p class="hero-subtitle">Generate ZIP asset packs and 9:16 Split-Screen MP4 Shorts with circular pop-in animations using your downloaded logo and player portraits.</p>
     </div>
     <div class="stepper-wrap">
         <div class="step-pill active"><span class="step-num">1</span> Configure & Prompt</div>
         <span class="step-arrow">→</span>
         <div class="step-pill {'active' if has_prompt else ''}"><span class="step-num">2</span> Verify Roster</div>
         <span class="step-arrow">→</span>
-        <div class="step-pill {'active' if has_result else ''}"><span class="step-num">3</span> Export & Inspect</div>
+        <div class="step-pill {'active' if has_result else ''}"><span class="step-num">3</span> Export ZIP & 9:16 MP4</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -806,7 +797,7 @@ st.markdown(
 st.markdown('<div class="glass-card">', unsafe_allow_html=True)
 st.markdown('<div class="glass-eyebrow">01 • Studio Controls & Prompt Workspace</div>', unsafe_allow_html=True)
 
-cfg1, cfg2, cfg3 = st.columns([1.4, 1.25, 1.15], gap="medium")
+cfg1, cfg2, cfg3, cfg4 = st.columns([1.35, 1.15, 1.10, 1.10], gap="medium")
 with cfg1:
     st.session_state.size_option_state = st.selectbox(
         "Output Resolution",
@@ -820,6 +811,13 @@ with cfg2:
         index=["Smart Cover Crop", "Contain / Pad"].index(st.session_state.fit_mode_state),
     )
 with cfg3:
+    st.session_state.short_duration = st.selectbox(
+        "9:16 Short Length",
+        options=[12, 20, 30, 40],
+        index=[12, 20, 30, 40].index(st.session_state.short_duration),
+        format_func=lambda s: f"{s} sec (9:16)",
+    )
+with cfg4:
     st.session_state.selected_theme = st.selectbox(
         "Theme",
         options=THEME_OPTIONS,
@@ -919,6 +917,7 @@ if generate_clicked:
         st.error("Prompt workspace is empty. Paste a prompt or click Load Demo File.")
     else:
         st.session_state.focused_asset = None
+        st.session_state.last_mp4 = None
         prog_bar = st.progress(0.0, text="Initializing asset pipeline...")
 
         def _on_progress(pct: float, label: str):
@@ -947,7 +946,7 @@ if result is not None:
         st.session_state.last_result = result
 
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-    st.markdown('<div class="glass-eyebrow">02 • Export & Verification Summary</div>', unsafe_allow_html=True)
+    st.markdown('<div class="glass-eyebrow">02 • Export ZIP, 9:16 Short Video & Verification</div>', unsafe_allow_html=True)
 
     m1, m2, m3, m4 = st.columns(4, gap="medium")
     with m1:
@@ -973,7 +972,7 @@ if result is not None:
 
     st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
 
-    dl_col, _ = st.columns([1.7, 3.3], gap="medium")
+    dl_col, vid_col, _ = st.columns([1.65, 1.65, 1.7], gap="medium")
     with dl_col:
         st.download_button(
             label=f"Download {result['zip_name']}",
@@ -983,6 +982,45 @@ if result is not None:
             type="primary",
             use_container_width=True,
         )
+    with vid_col:
+        render_mp4_clicked = st.button("Render 9:16 MP4 Short", type="secondary", use_container_width=True)
+
+    if render_mp4_clicked:
+        v_bar = st.progress(0.0, text="Building 9:16 Split-Screen MP4...")
+
+        def _on_v_prog(pct: float, label: str):
+            v_bar.progress(pct, text=label)
+
+        parsed_meta = core.parse_master_prompt(prompt_text)
+        mp4_bytes, v_status = vbuilder.build_split_screen_short_mp4(
+            previews=result.get("previews", []),
+            side_label=parsed_meta.get("side_label", "Left"),
+            duration_sec=int(st.session_state.short_duration),
+            fps=24,
+            progress_callback=_on_v_prog,
+        )
+        v_bar.empty()
+        if mp4_bytes:
+            st.session_state.last_mp4 = mp4_bytes
+            st.success("9:16 Split-Screen MP4 generated with circular pop-in animation.")
+        else:
+            st.warning(f"Could not render MP4: {v_status}")
+
+    if st.session_state.last_mp4:
+        st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
+        p_col, d_col = st.columns([1.4, 2.6], gap="medium")
+        with p_col:
+            st.video(st.session_state.last_mp4)
+        with d_col:
+            st.markdown("**9:16 Split-Screen Short Ready (1080×1920 MP4)**")
+            st.caption(f"File size: {_format_bytes_size(len(st.session_state.last_mp4))} • Duration: {st.session_state.short_duration}s")
+            st.download_button(
+                label="Download 9:16 Short (.mp4)",
+                data=st.session_state.last_mp4,
+                file_name=f"{result['zip_name'].rsplit('.', 1)[0]}_9x16.mp4",
+                mime="video/mp4",
+                type="primary",
+            )
 
     if result.get("adjustments"):
         st.markdown('<div class="action-row-spacer"></div>', unsafe_allow_html=True)
