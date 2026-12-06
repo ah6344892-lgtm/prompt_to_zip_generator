@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Pro Video Studio")
 st.caption(
-    "Next-level 9:16 studio: fetch music from Wikimedia Commons / Internet Archive or upload your own, "
-    "preview audio before render, edit slots freely, and watch in a cinema 9:16 player."
+    "Next-level 9:16 studio: dramatic external music search (Wikimedia Commons & Internet Archive) or custom upload, "
+    "audio preview before render, slot editor, and a framed 9:16 cinema player."
 )
 
 PRESET_TOPICS = [
@@ -16,11 +16,11 @@ PRESET_TOPICS = [
     "England vs France",
 ]
 
-MUSIC_PRESET_QUERIES = [
-    "stadium drums march",
-    "electronic synth beat",
-    "orchestral fanfare",
-    "hip hop instrumental",
+DRAMATIC_MUSIC_QUERIES = [
+    "dark dramatic synth beat",
+    "deep bass electronic rhythm",
+    "dramatic vocal chant beat",
+    "intense sports anthem",
 ]
 
 if "video_plan" not in st.session_state:
@@ -39,12 +39,20 @@ if "fetched_track_bytes" not in st.session_state:
     st.session_state.fetched_track_bytes = None
 if "fetched_track_meta" not in st.session_state:
     st.session_state.fetched_track_meta = None
+if "music_query_input" not in st.session_state:
+    st.session_state.music_query_input = DRAMATIC_MUSIC_QUERIES[0]
 
 
 def _on_preset_change():
     chosen = st.session_state.get("preset_selector", "Custom Topic...")
     if chosen != "Custom Topic...":
         st.session_state.topic_input = chosen
+
+
+def _on_music_vibe_change():
+    chosen_q = st.session_state.get("music_vibe_selector", "")
+    if chosen_q:
+        st.session_state.music_query_input = chosen_q
 
 
 def _sync_sides(plan: dict):
@@ -146,15 +154,13 @@ with c4:
         index=0,
     )
 
-e_col1, e_col2, e_col3 = st.columns(3)
+e_col1, e_col2 = st.columns(2)
 with e_col1:
-    show_intro_hook = st.checkbox("Intro Hook Banner", value=True)
-with e_col2:
     show_ranks = st.checkbox("Show Rank Badges (#1, #2...)", value=True)
-with e_col3:
+with e_col2:
     show_labels = st.checkbox("Show Name Tags", value=True)
 
-st.markdown("### External Music & Audio Mixing")
+st.markdown("### Dramatic External Music & Audio Mixing")
 m_mode_col, m_vol_col, m_loop_col = st.columns([1.4, 1.2, 0.7])
 with m_mode_col:
     music_mode = st.selectbox(
@@ -163,7 +169,7 @@ with m_mode_col:
         index=0,
     )
 with m_vol_col:
-    music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
+    music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.90, step=0.05)
 with m_loop_col:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
     loop_music = st.checkbox("Loop", value=True)
@@ -175,21 +181,27 @@ if music_mode == "Upload Custom Audio":
         type=["mp3", "wav", "ogg", "m4a"],
     )
 else:
-    s_col1, s_col2, s_col3 = st.columns([1.1, 1.8, 0.9])
+    s_col1, s_col2, s_col3 = st.columns([1.25, 1.75, 0.9])
     with s_col1:
-        preset_q = st.selectbox("Vibe Tag", options=MUSIC_PRESET_QUERIES, index=0)
+        st.selectbox(
+            "Dramatic Vibe",
+            options=DRAMATIC_MUSIC_QUERIES,
+            index=0,
+            key="music_vibe_selector",
+            on_change=_on_music_vibe_change,
+        )
     with s_col2:
-        custom_music_q = st.text_input(
+        st.text_input(
             "Search External Music",
-            value=preset_q,
-            placeholder="e.g., stadium drums, synth beat, march...",
+            key="music_query_input",
+            placeholder="e.g., dark dramatic synth beat, intense rhythm...",
         )
     with s_col3:
         st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
         if st.button("Search Music", use_container_width=True):
             with st.spinner("Searching Wikimedia Commons & Internet Archive..."):
                 st.session_state.ext_music_results = vbuilder.search_external_music_tracks(
-                    custom_music_q, limit=6
+                    st.session_state.music_query_input, limit=6
                 )
 
     ext_tracks = st.session_state.ext_music_results
@@ -434,7 +446,6 @@ if plan is not None:
             accent_color=accent_color,
             show_labels=bool(show_labels),
             show_ranks=bool(show_ranks),
-            show_intro_hook=bool(show_intro_hook),
             images_per_side=int(images_per_side),
             music_volume=float(music_volume),
             loop_music=bool(loop_music),
@@ -482,17 +493,15 @@ if st.session_state.video_mp4:
         st.write(f"• **Filter & Accent:** `{visual_filter}` • `{accent_color}`")
         st.write(f"• **Transition:** `{transition_style}`")
         st.write(
-            f"• **Overlays:** Intro Hook `{'On' if show_intro_hook else 'Off'}` • "
-            f"Ranks `{'On' if show_ranks else 'Off'}` • Names `{'On' if show_labels else 'Off'}`"
+            f"• **Overlays:** Ranks `{'On' if show_ranks else 'Off'}` • Names `{'On' if show_labels else 'Off'}`"
         )
 
         st.markdown(
             f"""
             <div class="chapter-card">
                 <strong>Scene & Chapter Map ({duration_sec}s):</strong><br/>
-                • <b>00:00</b> — Intro Hook Banner<br/>
-                • <b>00:02</b> — Side A Lineup Reveal<br/>
-                • <b>~{int(duration_sec * 0.44):02d}s</b> — Mid-Video Blur Callout<br/>
+                • <b>00:00</b> — Side A Lineup Reveal<br/>
+                • <b>~{int(duration_sec * 0.42):02d}s</b> — Mid-Video Blur Callout<br/>
                 • <b>~{int(duration_sec * 0.54):02d}s</b> — Side B Rival Reveal & Finale Card
             </div>
             """,

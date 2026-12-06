@@ -36,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/15.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/16.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -194,11 +194,10 @@ def build_shorts_metadata(plan: dict) -> dict:
 
 def search_external_music_tracks(query: str, limit: int = 8) -> list[dict]:
     """Fetches real music/audio tracks from Wikimedia Commons and Internet Archive."""
-    clean_q = " ".join(query.strip().split()) or "instrumental beat"
+    clean_q = " ".join(query.strip().split()) or "dark electronic beat"
     tracks: list[dict] = []
     seen_urls: set[str] = set()
 
-    # 1. Wikimedia Commons audio files
     w_resp = _http_get(
         "https://commons.wikimedia.org/w/api.php",
         params={
@@ -249,7 +248,6 @@ def search_external_music_tracks(query: str, limit: int = 8) -> list[dict]:
         except Exception:
             pass
 
-    # 2. Internet Archive audio items
     ia_resp = _http_get(
         "https://archive.org/advancedsearch.php",
         params={
@@ -566,13 +564,13 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
     idea_text = (
         f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
         f"{len(right_items)} Right [{right_side}]): unique images per run, face-centered circles, "
-        f"zig-zag stack with rank pills, intro hook, blur callout, finale card, and external/custom audio."
+        f"zig-zag stack with rank pills, blur callout, finale card, and external/custom audio."
     )
     prompt_text = (
         f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Production: Unique slots, smart face centering, intro hook, blur callout, finale card, external audio mix."
+        f"- Production: Unique slots, smart face centering, blur callout, finale card, external audio mix."
     )
 
     return {
@@ -803,40 +801,6 @@ def _compute_zigzag_coords(
     return x, y
 
 
-def _render_intro_hook_overlay(
-    width: int, height: int, left_side: str, right_side: str, scale: float, accent_rgb: tuple[int, int, int]
-) -> Image.Image:
-    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 120))
-    draw = ImageDraw.Draw(overlay)
-
-    bw = max(140, int(820 * scale))
-    bh = max(70, int(240 * scale))
-    x0 = (width - bw) // 2
-    y0 = (height - bh) // 2
-    x1 = x0 + bw
-    y1 = y0 + bh
-
-    draw.rounded_rectangle(
-        (x0, y0, x1, y1),
-        radius=max(16, int(34 * scale)),
-        fill=(10, 15, 29, 245),
-        outline=(*accent_rgb, 255),
-        width=max(2, int(5 * scale)),
-    )
-    f1 = _load_ttf(max(14, int(32 * scale)))
-    f2 = _load_ttf(max(11, int(21 * scale)))
-    t1 = f"{left_side.upper()[:14]}  VS  {right_side.upper()[:14]}"
-    b1 = draw.textbbox((0, 0), t1, font=f1)
-    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
-    draw.text(((width - w1) // 2, y0 + int(bh * 0.34) - h1 // 2), t1, fill=(255, 255, 255, 255), font=f1)
-
-    t2 = "ULTIMATE 9:16 SHOWDOWN"
-    b2 = draw.textbbox((0, 0), t2, font=f2)
-    w2, h2 = b2[2] - b2[0], b2[3] - b2[1]
-    draw.text(((width - w2) // 2, y0 + int(bh * 0.67) - h2 // 2), t2, fill=(*accent_rgb, 255), font=f2)
-    return overlay
-
-
 def _render_callout_overlay(
     width: int, height: int, scale: float, accent_rgb: tuple[int, int, int]
 ) -> Image.Image:
@@ -994,7 +958,6 @@ def render_verified_matchup_video(
     accent_color: str = "Gold",
     show_labels: bool = True,
     show_ranks: bool = True,
-    show_intro_hook: bool = True,
     images_per_side: int = 7,
     music_volume: float = 0.85,
     loop_music: bool = True,
@@ -1097,27 +1060,23 @@ def render_verified_matchup_video(
             (card, _compute_zigzag_coords("Right", i, r_count, card.width, card.height, width, height))
         )
 
-    intro_end = max(int(1.6 * fps), 16) if show_intro_hook else 0
     blur_duration = max(int(2.2 * fps), 24)
-    blur_start = max(intro_end + int(2.0 * fps), int(total_frames * 0.44))
-    blur_end = min(total_frames - max(int(1.8 * fps), 20), blur_start + blur_duration)
+    blur_start = int(total_frames * 0.42)
+    blur_end = min(total_frames - max(int(1.6 * fps), 18), blur_start + blur_duration)
     blur_end = max(blur_start + 12, blur_end)
     finale_start = max(blur_end + int(0.8 * fps), int(total_frames * 0.86))
 
     pop_frames = max(int(0.45 * fps), 8)
 
-    left_start_f = intro_end
-    left_span = max(blur_start - left_start_f - pop_frames - 4, max(len(left_slots), 1))
+    left_span = max(blur_start - pop_frames - 4, max(len(left_slots), 1))
     left_step = max(left_span / max(len(left_slots), 1), 1.0)
-    left_appear = [left_start_f + int(i * left_step) for i in range(len(left_slots))]
+    left_appear = [int(i * left_step) for i in range(len(left_slots))]
 
     right_span = max(finale_start - blur_end - pop_frames - 4, max(len(right_slots), 1))
     right_step = max(right_span / max(len(right_slots), 1), 1.0)
     right_appear = [blur_end + int(i * right_step) for i in range(len(right_slots))]
 
-    transition_triggers = sorted(
-        set(([intro_end] if show_intro_hook else []) + left_appear + [blur_start, blur_end, finale_start] + right_appear)
-    )
+    transition_triggers = sorted(set(left_appear + [blur_start, blur_end, finale_start] + right_appear))
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -1137,34 +1096,33 @@ def render_verified_matchup_video(
             for f_idx in range(total_frames):
                 frame = base.copy()
 
-                if left_emblem is not None and f_idx >= intro_end:
+                if left_emblem is not None:
                     e_img, (ex, ey) = left_emblem
                     frame.paste(e_img, (ex, ey), e_img)
                 if right_emblem is not None and f_idx >= blur_end:
                     e_img, (ex, ey) = right_emblem
                     frame.paste(e_img, (ex, ey), e_img)
 
-                if f_idx >= intro_end:
-                    for idx, (c_img, (tx, ty)) in enumerate(left_slots):
-                        sf = left_appear[idx]
-                        if f_idx < sf:
-                            continue
-                        el = f_idx - sf
-                        if el < pop_frames:
-                            prog_t = el / pop_frames
-                            scale = max(0.06, _ease_back(prog_t))
-                            slide_y = int((1.0 - min(1.0, prog_t)) * 30)
-                        else:
-                            pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
-                            scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
-                            slide_y = 0
+                for idx, (c_img, (tx, ty)) in enumerate(left_slots):
+                    sf = left_appear[idx]
+                    if f_idx < sf:
+                        continue
+                    el = f_idx - sf
+                    if el < pop_frames:
+                        prog_t = el / pop_frames
+                        scale = max(0.06, _ease_back(prog_t))
+                        slide_y = int((1.0 - min(1.0, prog_t)) * 30)
+                    else:
+                        pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
+                        scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
+                        slide_y = 0
 
-                        nw = max(24, int(c_img.width * scale))
-                        nh = max(24, int(c_img.height * scale))
-                        rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
-                        ox = tx + (c_img.width - nw) // 2
-                        oy = ty + (c_img.height - nh) // 2 + slide_y
-                        frame.paste(rs, (ox, oy), rs)
+                    nw = max(24, int(c_img.width * scale))
+                    nh = max(24, int(c_img.height * scale))
+                    rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
+                    ox = tx + (c_img.width - nw) // 2
+                    oy = ty + (c_img.height - nh) // 2 + slide_y
+                    frame.paste(rs, (ox, oy), rs)
 
                 if f_idx >= blur_end:
                     for idx, (c_img, (tx, ty)) in enumerate(right_slots):
@@ -1188,19 +1146,7 @@ def render_verified_matchup_video(
                         oy = ty + (c_img.height - nh) // 2 + slide_y
                         frame.paste(rs, (ox, oy), rs)
 
-                if show_intro_hook and f_idx < intro_end:
-                    blurred_intro = (
-                        frame.convert("RGB")
-                        .filter(ImageFilter.GaussianBlur(radius=10))
-                        .convert("RGBA")
-                    )
-                    rel_i = f_idx / max(intro_end, 1)
-                    i_scale = _ease_back(min(1.0, rel_i * 2.4))
-                    hook_ov = _render_intro_hook_overlay(
-                        width, height, left_side, right_side, max(0.2, i_scale), accent_rgb
-                    )
-                    frame = Image.alpha_composite(blurred_intro, hook_ov)
-                elif blur_start <= f_idx < blur_end:
+                if blur_start <= f_idx < blur_end:
                     blurred_bg = (
                         frame.convert("RGB")
                         .filter(ImageFilter.GaussianBlur(radius=14))
