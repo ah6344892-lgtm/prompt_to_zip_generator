@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Fetch up to 16 verified images (8 Left + 8 Right), edit/remove/replace any image, "
-    "animate Left portraits first, show a blurred callout break, then animate Right portraits with your uploaded music."
+    "Fetch up to 16 verified images (8 Left + 8 Right), edit/remove/replace any slot, "
+    "and render a zig-zag circular split-screen 9:16 Short with mid blur callout and your uploaded music."
 )
 
 if "video_plan" not in st.session_state:
@@ -95,7 +95,7 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render 9:16 Short (Left → Blur Callout → Right)", type="primary"):
+    if st.button("2. Render Pro 9:16 Short", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = (
@@ -125,19 +125,19 @@ if st.session_state.video_mp4:
     if st.session_state.video_music_note:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
-    # Compact responsive preview container
     _, vid_col, info_col, _ = st.columns([1.4, 1.1, 1.5, 1.4])
     with vid_col:
         st.video(st.session_state.video_mp4)
     with info_col:
-        st.markdown("**9:16 Split-Screen Short (1080×1920)**")
-        st.write("• **Sequence:** Left → Blurred Callout → Right")
+        st.markdown("**9:16 Pro Split-Screen Short (1080×1920)**")
+        st.write("• **Layout:** Top Emblems + Zig-Zag Circular Stack")
+        st.write("• **Sequence:** Left → Blur Callout → Right")
         st.write(f"• **Transition:** {transition_style}")
         st.write(f"• **Duration:** {duration_sec}s")
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_16_short_9x16.mp4",
+            file_name="matchup_pro_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
         )
