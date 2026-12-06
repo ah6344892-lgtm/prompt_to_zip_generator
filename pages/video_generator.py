@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Pro Video Studio")
 st.caption(
-    "Full pro 9:16 studio: auto-generated background music or uploaded tracks, "
-    "intro hook + blur callout + finale card, 7 per side unique slots, and smart editing."
+    "Next-level 9:16 studio: fetch music from Wikimedia Commons / Internet Archive or upload your own, "
+    "preview audio before render, edit slots freely, and watch in a cinema 9:16 player."
 )
 
 PRESET_TOPICS = [
@@ -14,6 +14,13 @@ PRESET_TOPICS = [
     "Argentina vs Brazil",
     "Real Madrid vs Barcelona",
     "England vs France",
+]
+
+MUSIC_PRESET_QUERIES = [
+    "stadium drums march",
+    "electronic synth beat",
+    "orchestral fanfare",
+    "hip hop instrumental",
 ]
 
 if "video_plan" not in st.session_state:
@@ -26,6 +33,12 @@ if "editor_nonce" not in st.session_state:
     st.session_state.editor_nonce = 0
 if "topic_input" not in st.session_state:
     st.session_state.topic_input = ""
+if "ext_music_results" not in st.session_state:
+    st.session_state.ext_music_results = []
+if "fetched_track_bytes" not in st.session_state:
+    st.session_state.fetched_track_bytes = None
+if "fetched_track_meta" not in st.session_state:
+    st.session_state.fetched_track_meta = None
 
 
 def _on_preset_change():
@@ -44,9 +57,46 @@ def _reset_studio():
     st.session_state.video_plan = None
     st.session_state.video_mp4 = None
     st.session_state.video_music_note = ""
+    st.session_state.fetched_track_bytes = None
+    st.session_state.fetched_track_meta = None
     st.session_state.topic_input = ""
     st.session_state.editor_nonce += 1
 
+
+st.markdown(
+    """
+    <style>
+    .cinema-deck {
+        background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+        border: 1px solid rgba(250, 204, 21, 0.35);
+        border-radius: 24px;
+        padding: 16px;
+        box-shadow: 0 22px 48px rgba(0, 0, 0, 0.55);
+    }
+    .cinema-pill {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #facc15;
+        background: rgba(250, 204, 21, 0.14);
+        border: 1px solid rgba(250, 204, 21, 0.35);
+        border-radius: 999px;
+        padding: 4px 12px;
+        margin-bottom: 10px;
+    }
+    .chapter-card {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 16px;
+        padding: 14px 16px;
+        margin-top: 12px;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 p_col, t_col, n_col, rst_col = st.columns([1.15, 1.9, 0.9, 0.75])
 with p_col:
@@ -104,32 +154,74 @@ with e_col2:
 with e_col3:
     show_labels = st.checkbox("Show Name Tags", value=True)
 
-a_col1, a_col2, a_col3, a_col4 = st.columns([1.3, 1.3, 1.1, 0.65])
-with a_col1:
-    music_source = st.selectbox(
-        "Music Engine",
-        options=["Auto Generated Music", "Upload Custom Music"],
+st.markdown("### External Music & Audio Mixing")
+m_mode_col, m_vol_col, m_loop_col = st.columns([1.4, 1.2, 0.7])
+with m_mode_col:
+    music_mode = st.selectbox(
+        "Music Source",
+        options=["Fetch From External Library", "Upload Custom Audio"],
         index=0,
     )
-with a_col2:
-    auto_music_mood = st.selectbox(
-        "Auto Music Vibe",
-        options=["Stadium Pulse", "Hype Synth", "Cinematic Tension"],
-        index=0,
-        disabled=(music_source != "Auto Generated Music"),
-    )
-with a_col3:
+with m_vol_col:
     music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
-with a_col4:
+with m_loop_col:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
     loop_music = st.checkbox("Loop", value=True)
 
-music_file = None
-if music_source == "Upload Custom Music":
-    music_file = st.file_uploader(
+uploaded_music_file = None
+if music_mode == "Upload Custom Audio":
+    uploaded_music_file = st.file_uploader(
         "Upload Background Music (MP3 / WAV / OGG / M4A)",
         type=["mp3", "wav", "ogg", "m4a"],
     )
+else:
+    s_col1, s_col2, s_col3 = st.columns([1.1, 1.8, 0.9])
+    with s_col1:
+        preset_q = st.selectbox("Vibe Tag", options=MUSIC_PRESET_QUERIES, index=0)
+    with s_col2:
+        custom_music_q = st.text_input(
+            "Search External Music",
+            value=preset_q,
+            placeholder="e.g., stadium drums, synth beat, march...",
+        )
+    with s_col3:
+        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        if st.button("Search Music", use_container_width=True):
+            with st.spinner("Searching Wikimedia Commons & Internet Archive..."):
+                st.session_state.ext_music_results = vbuilder.search_external_music_tracks(
+                    custom_music_q, limit=6
+                )
+
+    ext_tracks = st.session_state.ext_music_results
+    if ext_tracks:
+        track_labels = [
+            f"{t['title']} ({t['source']} • {t['ext'].lstrip('.').upper()} • {t['size_mb']} MB)"
+            for t in ext_tracks
+        ]
+        chosen_idx = st.selectbox(
+            "Select External Track",
+            options=list(range(len(track_labels))),
+            format_func=lambda idx: track_labels[idx],
+        )
+        chosen_track = ext_tracks[chosen_idx]
+        if st.button("Load & Preview Track", type="secondary"):
+            with st.spinner("Downloading track from external source..."):
+                b_data, note = vbuilder.download_external_track(chosen_track["url"])
+                if b_data:
+                    st.session_state.fetched_track_bytes = b_data
+                    st.session_state.fetched_track_meta = chosen_track
+                    st.session_state.video_mp4 = None
+                    st.success(f"Loaded: {chosen_track['title']}")
+                else:
+                    st.warning(note)
+
+    if st.session_state.fetched_track_bytes:
+        t_meta = st.session_state.fetched_track_meta or {}
+        st.caption(f"🎧 Active External Track: **{t_meta.get('title', 'Track')}** ({t_meta.get('source', 'External')})")
+        st.audio(
+            st.session_state.fetched_track_bytes,
+            format=f"audio/{(t_meta.get('ext') or '.mp3').lstrip('.')}",
+        )
 
 if st.button("1. Fetch Fresh Unique Images", type="primary"):
     if not topic.strip():
@@ -314,14 +406,27 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render Full Pro 9:16 Short", type="primary"):
+    if st.button("2. Render Pro 9:16 Short", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
-        m_bytes = music_file.getvalue() if music_file else None
-        m_ext = (
-            f".{music_file.name.rsplit('.', 1)[-1].lower()}"
-            if music_file and "." in music_file.name
-            else ".mp3"
-        )
+
+        m_bytes: bytes | None = None
+        m_ext = ".mp3"
+        m_label = ""
+
+        if music_mode == "Upload Custom Audio" and uploaded_music_file is not None:
+            m_bytes = uploaded_music_file.getvalue()
+            m_ext = (
+                f".{uploaded_music_file.name.rsplit('.', 1)[-1].lower()}"
+                if "." in uploaded_music_file.name
+                else ".mp3"
+            )
+            m_label = f"Uploaded ({uploaded_music_file.name})"
+        elif st.session_state.fetched_track_bytes:
+            m_bytes = st.session_state.fetched_track_bytes
+            t_meta = st.session_state.fetched_track_meta or {}
+            m_ext = t_meta.get("ext") or ".mp3"
+            m_label = f"{t_meta.get('source', 'External')}: {t_meta.get('title', 'Track')[:32]}"
+
         mp4_out, m_note = vbuilder.render_verified_matchup_video(
             plan=plan,
             transition_style=transition_style,
@@ -331,45 +436,77 @@ if plan is not None:
             show_ranks=bool(show_ranks),
             show_intro_hook=bool(show_intro_hook),
             images_per_side=int(images_per_side),
-            music_source=music_source,
-            auto_music_mood=auto_music_mood,
             music_volume=float(music_volume),
             loop_music=bool(loop_music),
             duration_sec=int(duration_sec),
             fps=24,
-            custom_music_bytes=m_bytes,
-            custom_music_ext=m_ext,
+            selected_music_bytes=m_bytes,
+            selected_music_ext=m_ext,
+            selected_music_label=m_label,
             progress_callback=lambda p, txt: prog.progress(p, text=txt),
         )
         prog.empty()
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("Full Pro 9:16 MP4 rendered successfully.")
+            st.success("Pro 9:16 MP4 rendered successfully.")
         else:
             st.warning(m_note)
 
 if st.session_state.video_mp4:
-    st.subheader("Final 9:16 Video Preview")
+    st.subheader("Pro 9:16 Cinema Video Player")
     if st.session_state.video_music_note:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
     size_mb = len(st.session_state.video_mp4) / (1024 * 1024)
-    _, vid_col, info_col, _ = st.columns([1.5, 1.0, 1.5, 1.5])
+    _, vid_col, info_col, _ = st.columns([1.1, 1.3, 1.8, 1.1])
+
     with vid_col:
-        st.video(st.session_state.video_mp4, width=260, loop=False)
+        st.markdown(
+            """
+            <div class="cinema-deck">
+                <div class="cinema-pill">9:16 Cinema Deck • 1080×1920</div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.video(st.session_state.video_mp4, width=300, loop=False)
+        st.markdown("</div>", unsafe_allow_html=True)
+
     with info_col:
-        st.markdown("**9:16 Full Pro Split-Screen Short (1080×1920)**")
-        st.write(f"• **Images / Side:** {images_per_side}")
-        st.write(f"• **Filter & Trim:** {visual_filter} • {accent_color}")
-        st.write(f"• **Transition:** {transition_style}")
-        st.write(f"• **Duration & Size:** {duration_sec}s • {size_mb:.2f} MB")
+        st.markdown("### Production & Playback Inspector")
+        c_m1, c_m2, c_m3 = st.columns(3)
+        c_m1.metric("Duration", f"{duration_sec}s")
+        c_m2.metric("Images / Side", f"{images_per_side}")
+        c_m3.metric("File Size", f"{size_mb:.2f} MB")
+
+        st.write(f"• **Filter & Accent:** `{visual_filter}` • `{accent_color}`")
+        st.write(f"• **Transition:** `{transition_style}`")
+        st.write(
+            f"• **Overlays:** Intro Hook `{'On' if show_intro_hook else 'Off'}` • "
+            f"Ranks `{'On' if show_ranks else 'Off'}` • Names `{'On' if show_labels else 'Off'}`"
+        )
+
+        st.markdown(
+            f"""
+            <div class="chapter-card">
+                <strong>Scene & Chapter Map ({duration_sec}s):</strong><br/>
+                • <b>00:00</b> — Intro Hook Banner<br/>
+                • <b>00:02</b> — Side A Lineup Reveal<br/>
+                • <b>~{int(duration_sec * 0.44):02d}s</b> — Mid-Video Blur Callout<br/>
+                • <b>~{int(duration_sec * 0.54):02d}s</b> — Side B Rival Reveal & Finale Card
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        st.markdown("<div style='height:12px'></div>", unsafe_allow_html=True)
         st.download_button(
-            label="Download 9:16 Short (.mp4)",
+            label="⬇ Download Pro 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_full_pro_short_9x16.mp4",
+            file_name="matchup_cinema_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
+            use_container_width=True,
         )
 
     if plan is not None:

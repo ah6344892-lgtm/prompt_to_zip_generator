@@ -4,10 +4,8 @@ import math
 from pathlib import Path
 import random
 import re
-import struct
 import subprocess
 import tempfile
-import wave
 from typing import Callable
 
 import numpy as np
@@ -38,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/13.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/15.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -132,8 +130,8 @@ def _load_ttf(size: int) -> ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
-def _http_get(url: str, params: dict | None = None, timeout: int = 14):
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/json,image/*,*/*;q=0.8"}
+def _http_get(url: str, params: dict | None = None, timeout: int = 15):
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json,audio/*,image/*,*/*;q=0.8"}
     try:
         r = requests.get(url, params=params, headers=headers, timeout=timeout)
         if r.status_code == 200:
@@ -194,72 +192,126 @@ def build_shorts_metadata(plan: dict) -> dict:
     return {"title": title, "description": desc, "hashtags": tags}
 
 
-def generate_auto_music_wav(
-    duration_sec: float,
-    mood: str = "Stadium Pulse",
-    sample_rate: int = 22050,
-) -> bytes:
-    """Synthesizes a clean, rhythmic background track in WAV format with fade-in & fade-out."""
-    n_samples = max(int(duration_sec * sample_rate), sample_rate)
-    t = np.arange(n_samples, dtype=np.float64) / sample_rate
+def search_external_music_tracks(query: str, limit: int = 8) -> list[dict]:
+    """Fetches real music/audio tracks from Wikimedia Commons and Internet Archive."""
+    clean_q = " ".join(query.strip().split()) or "instrumental beat"
+    tracks: list[dict] = []
+    seen_urls: set[str] = set()
 
-    if mood == "Hype Synth":
-        bpm = 132.0
-        root_hz = 65.41  # C2
-        notes = [1.0, 1.1892, 1.4983, 1.7818, 2.0, 1.4983]
-    elif mood == "Cinematic Tension":
-        bpm = 96.0
-        root_hz = 55.0  # A1
-        notes = [1.0, 1.1225, 1.3348, 1.4983, 1.1892, 1.0]
-    else:  # Stadium Pulse
-        bpm = 124.0
-        root_hz = 58.27  # Bb1
-        notes = [1.0, 1.0, 1.3348, 1.4983, 1.0, 1.1892]
+    # 1. Wikimedia Commons audio files
+    w_resp = _http_get(
+        "https://commons.wikimedia.org/w/api.php",
+        params={
+            "action": "query",
+            "generator": "search",
+            "gsrnamespace": 6,
+            "gsrsearch": f"{clean_q} filetype:audio",
+            "gsrlimit": limit + 6,
+            "prop": "imageinfo",
+            "iiprop": "url|size|mime|extmetadata",
+            "format": "json",
+        },
+        timeout=15,
+    )
+    if w_resp is not None:
+        try:
+            pages = list(w_resp.json().get("query", {}).get("pages", {}).values())
+            for page in pages:
+                title = page.get("title", "").replace("File:", "").strip()
+                ii_list = page.get("imageinfo") or []
+                if not ii_list:
+                    continue
+                ii = ii_list[0]
+                url = ii.get("url", "")
+                size_b = int(ii.get("size") or 0)
+                if not url or url in seen_urls:
+                    continue
+                if size_b < 25000 or size_b > 28_000_000:
+                    continue
+                low_u = url.lower()
+                ext = ".mp3"
+                for cand_ext in (".mp3", ".ogg", ".oga", ".wav", ".opus", ".m4a"):
+                    if low_u.endswith(cand_ext):
+                        ext = ".ogg" if cand_ext == ".oga" else cand_ext
+                        break
+                seen_urls.add(url)
+                tracks.append(
+                    {
+                        "title": title[:68] or "Wikimedia Track",
+                        "source": "Wikimedia Commons",
+                        "url": url,
+                        "ext": ext,
+                        "size_mb": round(size_b / (1024 * 1024), 2),
+                    }
+                )
+                if len(tracks) >= limit:
+                    return tracks
+        except Exception:
+            pass
 
-    beat_sec = 60.0 / bpm
-    step_sec = beat_sec / 2.0
-    step_idx = np.floor(t / step_sec).astype(np.int64)
-    step_pos = (t % step_sec) / step_sec
+    # 2. Internet Archive audio items
+    ia_resp = _http_get(
+        "https://archive.org/advancedsearch.php",
+        params={
+            "q": f"({clean_q}) AND mediatype:(audio)",
+            "fl[]": ["identifier", "title"],
+            "rows": 8,
+            "page": 1,
+            "output": "json",
+        },
+        timeout=15,
+    )
+    if ia_resp is not None:
+        try:
+            docs = ia_resp.json().get("response", {}).get("docs", [])
+            for doc in docs:
+                if len(tracks) >= limit:
+                    break
+                ident = doc.get("identifier")
+                if not ident:
+                    continue
+                meta_resp = _http_get(f"https://archive.org/metadata/{ident}/files", timeout=12)
+                if meta_resp is None:
+                    continue
+                files = meta_resp.json().get("result", [])
+                for f_info in files:
+                    fname = f_info.get("name", "")
+                    low_f = fname.lower()
+                    if not any(low_f.endswith(e) for e in (".mp3", ".ogg", ".wav", ".m4a")):
+                        continue
+                    try:
+                        f_size = int(f_info.get("size") or 0)
+                    except Exception:
+                        f_size = 0
+                    if f_size < 25000 or f_size > 25_000_000:
+                        continue
+                    dl_url = f"https://archive.org/download/{ident}/{requests.utils.quote(fname)}"
+                    if dl_url in seen_urls:
+                        continue
+                    seen_urls.add(dl_url)
+                    ext = Path(fname).suffix.lower() or ".mp3"
+                    nice_title = str(doc.get("title") or fname)[:68]
+                    tracks.append(
+                        {
+                            "title": nice_title,
+                            "source": "Internet Archive",
+                            "url": dl_url,
+                            "ext": ext,
+                            "size_mb": round(f_size / (1024 * 1024), 2) if f_size else 0.0,
+                        }
+                    )
+                    break
+        except Exception:
+            pass
 
-    note_mult = np.array([notes[i % len(notes)] for i in step_idx], dtype=np.float64)
-    bass_freq = root_hz * note_mult
-    bass_phase = 2.0 * np.pi * np.cumsum(bass_freq) / sample_rate
-    bass_wave = (
-        0.55 * np.sin(bass_phase)
-        + 0.22 * np.sin(2.0 * bass_phase)
-        + 0.08 * np.sin(3.0 * bass_phase)
-    ) * (0.45 + 0.55 * np.exp(-3.2 * step_pos))
+    return tracks[:limit]
 
-    beat_pos = (t % beat_sec) / beat_sec
-    kick_env = np.exp(-14.0 * beat_pos)
-    kick_freq = 52.0 + 95.0 * np.exp(-22.0 * beat_pos)
-    kick_phase = 2.0 * np.pi * np.cumsum(kick_freq) / sample_rate
-    kick_wave = 0.42 * np.sin(kick_phase) * kick_env
 
-    arp_freq = bass_freq * 4.0
-    arp_phase = 2.0 * np.pi * np.cumsum(arp_freq) / sample_rate
-    arp_env = np.exp(-6.0 * step_pos)
-    arp_wave = 0.11 * np.sin(arp_phase) * arp_env
-
-    mix = bass_wave + kick_wave + arp_wave
-
-    fade_in = np.minimum(1.0, t / 1.0)
-    fade_out = np.minimum(1.0, np.maximum(0.0, (duration_sec - t) / 1.2))
-    mix = mix * fade_in * fade_out
-
-    peak = float(np.max(np.abs(mix))) if mix.size > 0 else 1.0
-    if peak > 1e-6:
-        mix = mix * (0.78 / peak)
-
-    pcm16 = np.clip(mix * 32767.0, -32767.0, 32767.0).astype(np.int16)
-
-    buf = BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(struct.pack(f"<{len(pcm16)}h", *pcm16))
-    return buf.getvalue()
+def download_external_track(track_url: str) -> tuple[bytes | None, str]:
+    resp = _http_get(track_url, timeout=25)
+    if resp is None or len(resp.content) < 10000:
+        return None, "Could not download external music track."
+    return resp.content, "Downloaded external track"
 
 
 def _match_side_key(side_label: str) -> str | None:
@@ -514,13 +566,13 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
     idea_text = (
         f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
         f"{len(right_items)} Right [{right_side}]): unique images per run, face-centered circles, "
-        f"zig-zag stack with rank pills, intro hook, blur callout, finale card, and auto/uploaded music."
+        f"zig-zag stack with rank pills, intro hook, blur callout, finale card, and external/custom audio."
     )
     prompt_text = (
         f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Production: Unique slots, smart face centering, intro hook, blur callout, finale card, audio mix."
+        f"- Production: Unique slots, smart face centering, intro hook, blur callout, finale card, external audio mix."
     )
 
     return {
@@ -716,7 +768,7 @@ def _build_split_arena_canvas(
         (half_w + 16, width - 16, right_side.upper()[:16], "SIDE B"),
     ):
         tb = draw.textbbox((0, 0), title, font=h_font)
-        tw = tb[2] - tb[0]
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
         cx = (x0 + x1) // 2
         draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 165), font=h_font)
         draw.text((cx - tw // 2, 40), title, fill=(255, 255, 255, 255), font=h_font)
@@ -944,14 +996,13 @@ def render_verified_matchup_video(
     show_ranks: bool = True,
     show_intro_hook: bool = True,
     images_per_side: int = 7,
-    music_source: str = "Auto Generated Music",
-    auto_music_mood: str = "Stadium Pulse",
     music_volume: float = 0.85,
     loop_music: bool = True,
     duration_sec: int = 24,
     fps: int = 24,
-    custom_music_bytes: bytes | None = None,
-    custom_music_ext: str = ".mp3",
+    selected_music_bytes: bytes | None = None,
+    selected_music_ext: str = ".mp3",
+    selected_music_label: str = "",
     progress_callback: Callable[[float, str], None] | None = None,
 ) -> tuple[bytes | None, str]:
     if not HAS_IMAGEIO or imageio is None:
@@ -1203,35 +1254,18 @@ def render_verified_matchup_video(
 
         used_count = len(left_items) + len(right_items)
         actual_dur = float(total_frames / fps)
-
-        chosen_audio_bytes: bytes | None = None
-        chosen_audio_ext = ".wav"
-        chosen_label = ""
-
-        if music_source == "Upload Custom Music" and custom_music_bytes:
-            chosen_audio_bytes = custom_music_bytes
-            chosen_audio_ext = (
-                custom_music_ext
-                if custom_music_ext.startswith(".")
-                else f".{custom_music_ext or 'mp3'}"
-            )
-            chosen_label = f"Uploaded ({chosen_audio_ext})"
-        else:
-            if progress_callback:
-                progress_callback(0.88, f"Generating auto background track ({auto_music_mood})...")
-            chosen_audio_bytes = generate_auto_music_wav(
-                duration_sec=actual_dur,
-                mood=auto_music_mood,
-            )
-            chosen_audio_ext = ".wav"
-            chosen_label = f"Auto Music ({auto_music_mood})"
-
         audio_status = f"Silent MP4 ({used_count} selected unique images)"
-        if chosen_audio_bytes:
+
+        if selected_music_bytes:
             if progress_callback:
-                progress_callback(0.94, "Mixing & fading background music...")
-            audio_path = tmp_path / f"track{chosen_audio_ext}"
-            audio_path.write_bytes(chosen_audio_bytes)
+                progress_callback(0.92, "Attaching & shaping external/uploaded music track...")
+            safe_ext = (
+                selected_music_ext
+                if selected_music_ext.startswith(".")
+                else f".{selected_music_ext or 'mp3'}"
+            )
+            audio_path = tmp_path / f"music_track{safe_ext}"
+            audio_path.write_bytes(selected_music_bytes)
             if _mux_audio(
                 silent_mp4,
                 audio_path,
@@ -1242,7 +1276,8 @@ def render_verified_matchup_video(
             ):
                 out_bytes = final_mp4.read_bytes()
                 loop_lbl = "looped" if loop_music else "trimmed"
-                audio_status = f"{chosen_label} ({loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
+                src_lbl = selected_music_label or f"External/Custom ({safe_ext})"
+                audio_status = f"{src_lbl} ({loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
             else:
                 out_bytes = silent_mp4.read_bytes()
                 audio_status = f"Audio muxing fallback; exported silent ({used_count} images)"
