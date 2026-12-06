@@ -3,9 +3,18 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Fetch up to 16 verified images (8 Left + 8 Right), edit/remove/replace any slot, "
-    "and render a zig-zag circular split-screen 9:16 Short with mid blur callout and your uploaded music."
+    "Pro 9:16 split-screen studio: fetch up to 16 verified images (8 Left + 8 Right), "
+    "filter or edit slots, apply visual filters & transitions, and render with your uploaded music."
 )
+
+PRESET_TOPICS = [
+    "Custom Topic...",
+    "Europe vs South America",
+    "PAK vs IND",
+    "Argentina vs Brazil",
+    "Real Madrid vs Barcelona",
+    "England vs France",
+]
 
 if "video_plan" not in st.session_state:
     st.session_state.video_plan = None
@@ -23,15 +32,28 @@ def _sync_sides(plan: dict):
     plan["right_items"] = [x for x in items if x.get("side") == "Right"][:8]
 
 
-c_top1, c_top2, c_top3 = st.columns([2.2, 1.0, 1.1])
-with c_top1:
-    topic = st.text_input("Topic", placeholder="e.g., Europe vs South America or PAK vs IND")
-with c_top2:
+p_col, t_col = st.columns([1.2, 2.3])
+with p_col:
+    chosen_preset = st.selectbox("Quick Preset", options=PRESET_TOPICS, index=0)
+with t_col:
+    default_topic = "" if chosen_preset == "Custom Topic..." else chosen_preset
+    topic = st.text_input("Matchup Topic", value=default_topic, placeholder="e.g., Europe vs South America")
+
+c1, c2, c3, c4 = st.columns(4)
+with c1:
     duration_sec = st.selectbox("Duration", options=[15, 20, 24, 30], index=2, format_func=lambda s: f"{s} sec")
-with c_top3:
+with c2:
     transition_style = st.selectbox(
         "Transition Effect", options=["Smooth Wipe", "Crossfade", "Slide Reveal"], index=0
     )
+with c3:
+    visual_filter = st.selectbox(
+        "Color Filter",
+        options=["Vibrant Punch", "Crisp Contrast", "Noir Studio", "Natural"],
+        index=0,
+    )
+with c4:
+    show_labels = st.checkbox("Show Name Tags on Video", value=True)
 
 music_file = st.file_uploader(
     "Upload Background Music (MP3 / WAV / OGG / M4A)",
@@ -40,7 +62,7 @@ music_file = st.file_uploader(
 
 if st.button("1. Fetch & Verify 16 Images (8 Left + 8 Right)", type="primary"):
     if not topic.strip():
-        st.error("Please enter a topic first.")
+        st.error("Please enter or select a topic first.")
     else:
         with st.spinner("Fetching and verifying 8 Left + 8 Right images..."):
             st.session_state.video_plan = vbuilder.collect_sixteen_wiki_images(
@@ -56,26 +78,40 @@ if plan is not None:
     _sync_sides(plan)
     st.subheader("Idea & Prompt Plan")
     st.info(plan["idea"])
-    st.text_area("Generated Video Prompt", value=plan["prompt"], height=120)
+    st.text_area("Generated Video Prompt", value=plan["prompt"], height=115)
 
     items = plan.get("items", [])
     st.subheader(
         f"Verified Images ({len(items)} Total • {len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
     )
 
+    f_col1, f_col2 = st.columns([1.2, 2.8])
+    with f_col1:
+        side_filter = st.selectbox("Filter by Side", options=["All", "Left", "Right"], index=0)
+    with f_col2:
+        search_q = st.text_input("Filter by Name", placeholder="Filter slots by player/item name...")
+
+    filtered_indexed: list[tuple[int, dict]] = []
+    for orig_idx, it in enumerate(items):
+        if side_filter != "All" and it.get("side") != side_filter:
+            continue
+        if search_q.strip() and search_q.strip().lower() not in it.get("label", "").lower():
+            continue
+        filtered_indexed.append((orig_idx, it))
+
     nonce = st.session_state.editor_nonce
     cols = st.columns(4)
     removed_idx: int | None = None
 
-    for idx, item in enumerate(items):
-        with cols[idx % 4]:
+    for disp_pos, (orig_idx, item) in enumerate(filtered_indexed):
+        with cols[disp_pos % 4]:
             st.image(item["image"], caption=f"{item['label']} [{item['side']}]", use_container_width=True)
             st.caption(f"✅ {item['status']}")
 
             replacement = st.file_uploader(
-                f"Replace #{idx + 1}",
+                f"Replace #{orig_idx + 1}",
                 type=["png", "jpg", "jpeg", "webp"],
-                key=f"replace_img_{nonce}_{idx}",
+                key=f"replace_img_{nonce}_{orig_idx}",
                 label_visibility="collapsed",
             )
             if replacement is not None:
@@ -85,8 +121,8 @@ if plan is not None:
                 _sync_sides(plan)
                 st.rerun()
 
-            if st.button("Remove", key=f"remove_img_{nonce}_{idx}", use_container_width=True):
-                removed_idx = idx
+            if st.button("Remove", key=f"remove_img_{nonce}_{orig_idx}", use_container_width=True):
+                removed_idx = orig_idx
 
     if removed_idx is not None and 0 <= removed_idx < len(items):
         items.pop(removed_idx)
@@ -106,6 +142,8 @@ if plan is not None:
         mp4_out, m_note = vbuilder.render_verified_matchup_video(
             plan=plan,
             transition_style=transition_style,
+            visual_filter=visual_filter,
+            show_labels=bool(show_labels),
             duration_sec=int(duration_sec),
             fps=24,
             custom_music_bytes=m_bytes,
@@ -116,7 +154,7 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("9:16 MP4 rendered successfully.")
+            st.success("9:16 Pro MP4 rendered successfully.")
         else:
             st.warning(m_note)
 
@@ -130,9 +168,9 @@ if st.session_state.video_mp4:
         st.video(st.session_state.video_mp4)
     with info_col:
         st.markdown("**9:16 Pro Split-Screen Short (1080×1920)**")
-        st.write("• **Layout:** Top Emblems + Zig-Zag Circular Stack")
-        st.write("• **Sequence:** Left → Blur Callout → Right")
+        st.write(f"• **Filter:** {visual_filter}")
         st.write(f"• **Transition:** {transition_style}")
+        st.write(f"• **Name Tags:** {'On' if show_labels else 'Off'}")
         st.write(f"• **Duration:** {duration_sec}s")
         st.download_button(
             label="Download 9:16 Short (.mp4)",

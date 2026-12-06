@@ -34,7 +34,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/6.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/7.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -84,6 +84,25 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
         ],
     },
 }
+
+FONT_CANDIDATES: list[str] = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/seguibld.ttf",
+    "/System/Library/Fonts/Helvetica.ttc",
+]
+
+
+def _load_ttf(size: int) -> ImageFont.ImageFont:
+    for path in FONT_CANDIDATES:
+        try:
+            p = Path(path)
+            if p.exists():
+                return ImageFont.truetype(str(p), size=size)
+        except Exception:
+            continue
+    return ImageFont.load_default()
 
 
 def _http_get(url: str, params: dict | None = None, timeout: int = 14):
@@ -302,17 +321,15 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
             combined_items.append(right_items[i])
 
     idea_text = (
-        f"Pro 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
-        f"{len(right_items)} Right [{right_side}]): side emblems at top, zig-zag circular portraits "
-        f"animating Left first, mid-video blurred callout break, then Right portraits with uploaded music."
+        f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
+        f"{len(right_items)} Right [{right_side}]): gradient arena split, top emblems, zig-zag "
+        f"circular portraits with name pills, mid-video blur callout, and uploaded background music."
     )
     prompt_text = (
-        f"9:16 (1080x1920) Pro Split-Screen Short for '{left_side} vs {right_side}':\n"
-        f"- Top Headers & Emblems: '{left_side}' (Red) vs '{right_side}' (Blue) with circular badges.\n"
-        f"- Act 1 (Left Zig-Zag): Sequential circular pop-ins for {', '.join(x['label'] for x in left_items)}.\n"
-        f"- Act 2 (Mid Callout): Blurred background with centered callout overlay.\n"
-        f"- Act 3 (Right Zig-Zag): Sequential circular pop-ins for {', '.join(x['label'] for x in right_items)}.\n"
-        f"- Audio: Uploaded background music attached via AAC."
+        f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
+        f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
+        f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
+        f"- Sequence: Left zig-zag pop-ins -> Mid blur callout -> Right zig-zag pop-ins with name tags."
     )
 
     return {
@@ -328,37 +345,59 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
     }
 
 
-def _make_pro_circle(
+def _apply_visual_filter(img: Image.Image, filter_name: str) -> Image.Image:
+    if filter_name == "Vibrant Punch":
+        arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+        mean = arr.mean(axis=(0, 1), keepdims=True)
+        arr = np.clip((arr - mean) * 1.18 + mean + 6.0, 0, 255).astype(np.uint8)
+        return Image.fromarray(arr, mode="RGB")
+    if filter_name == "Crisp Contrast":
+        arr = np.asarray(img.convert("RGB"), dtype=np.float32)
+        arr = np.clip((arr - 128.0) * 1.24 + 128.0, 0, 255).astype(np.uint8)
+        return Image.fromarray(arr, mode="RGB")
+    if filter_name == "Noir Studio":
+        gray = img.convert("L")
+        arr = np.asarray(gray, dtype=np.float32)
+        arr = np.clip((arr - 128.0) * 1.22 + 128.0, 0, 255).astype(np.uint8)
+        return Image.fromarray(arr, mode="L").convert("RGB")
+    return img.convert("RGB")
+
+
+def _make_pro_card(
     img_bytes: bytes,
     size: int,
     ring_rgb: tuple[int, int, int],
+    caption_text: str,
+    show_label: bool = True,
+    filter_name: str = "Vibrant Punch",
     is_emblem: bool = False,
 ) -> Image.Image:
-    """Creates a crisp circular portrait or emblem with soft shadow and double border."""
+    """Builds a crisp circular portrait/emblem with drop shadow, double ring, and optional name pill."""
     shadow_pad = 12
-    canvas_sz = size + shadow_pad * 2
-    out = Image.new("RGBA", (canvas_sz, canvas_sz), (0, 0, 0, 0))
+    pill_h = 34 if (show_label and not is_emblem) else 0
+    canvas_w = size + shadow_pad * 2 + 24
+    canvas_h = size + shadow_pad * 2 + pill_h
+    out = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
 
-    # Drop shadow
-    shadow = Image.new("RGBA", (canvas_sz, canvas_sz), (0, 0, 0, 0))
-    s_draw = ImageDraw.Draw(shadow)
-    s_draw.ellipse(
-        (shadow_pad + 3, shadow_pad + 6, shadow_pad + size + 3, shadow_pad + size + 6),
-        fill=(0, 0, 0, 125),
+    cx0 = (canvas_w - size) // 2
+    cy0 = shadow_pad
+
+    shadow = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).ellipse(
+        (cx0 + 3, cy0 + 6, cx0 + size + 3, cy0 + size + 6),
+        fill=(0, 0, 0, 130),
     )
-    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=6))
-    out = Image.alpha_composite(out, shadow)
+    out = Image.alpha_composite(out, shadow.filter(ImageFilter.GaussianBlur(radius=6)))
 
     with Image.open(BytesIO(img_bytes)) as im:
-        rgb = im.convert("RGB")
+        filtered = _apply_visual_filter(im, filter_name)
         if is_emblem:
-            fitted = ImageOps.contain(rgb, (size, size), method=Image.Resampling.LANCZOS)
-            bg_disc = Image.new("RGB", (size, size), (255, 255, 255))
-            bg_disc.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2))
-            disc = bg_disc
+            fitted = ImageOps.contain(filtered, (size, size), method=Image.Resampling.LANCZOS)
+            disc = Image.new("RGB", (size, size), (255, 255, 255))
+            disc.paste(fitted, ((size - fitted.width) // 2, (size - fitted.height) // 2))
         else:
             disc = ImageOps.fit(
-                rgb, (size, size), method=Image.Resampling.LANCZOS, centering=(0.5, 0.2)
+                filtered, (size, size), method=Image.Resampling.LANCZOS, centering=(0.5, 0.2)
             )
 
     mask = Image.new("L", (size, size), 0)
@@ -366,78 +405,126 @@ def _make_pro_circle(
 
     circle_layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     circle_layer.paste(disc, (0, 0), mask)
-
     c_draw = ImageDraw.Draw(circle_layer)
     c_draw.ellipse((2, 2, size - 3, size - 3), outline=(255, 255, 255, 255), width=6)
-    c_draw.ellipse((7, 7, size - 8, size - 8), outline=(*ring_rgb, 240), width=3)
+    c_draw.ellipse((7, 7, size - 8, size - 8), outline=(*ring_rgb, 245), width=3)
 
-    out.paste(circle_layer, (shadow_pad, shadow_pad), circle_layer)
+    out.paste(circle_layer, (cx0, cy0), circle_layer)
+
+    if show_label and not is_emblem and caption_text:
+        short_lbl = caption_text[:18]
+        font = _load_ttf(17)
+        p_draw = ImageDraw.Draw(out)
+        bbox = p_draw.textbbox((0, 0), short_lbl, font=font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        pw = min(canvas_w - 8, tw + 22)
+        ph = max(26, th + 10)
+        px0 = (canvas_w - pw) // 2
+        py0 = cy0 + size - 6
+        p_draw.rounded_rectangle(
+            (px0, py0, px0 + pw, py0 + ph),
+            radius=ph // 2,
+            fill=(10, 15, 29, 235),
+            outline=(255, 255, 255, 220),
+            width=2,
+        )
+        p_draw.text(
+            ((canvas_w - tw) // 2, py0 + (ph - th) // 2 - 1),
+            short_lbl,
+            fill=(255, 255, 255, 255),
+            font=font,
+        )
+
     return out
 
 
-def _draw_pro_header(
-    draw: ImageDraw.ImageDraw, x0: int, y0: int, x1: int, title: str, subtitle: str
-):
-    """Draws clean high-contrast side title & sub-label at top of each half."""
-    font = ImageFont.load_default()
-    t_str = title.upper()[:18]
-    s_str = subtitle.upper()[:22]
+def _build_split_arena_canvas(width: int, height: int, left_side: str, right_side: str) -> Image.Image:
+    """Creates a crisp vertical gradient split arena with center divider and VS badge."""
+    y_grad = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
+    left_top = np.array([220.0, 26.0, 26.0], dtype=np.float32)
+    left_bot = np.array([128.0, 12.0, 20.0], dtype=np.float32)
+    right_top = np.array([24.0, 78.0, 224.0], dtype=np.float32)
+    right_bot = np.array([12.0, 34.0, 128.0], dtype=np.float32)
 
-    for txt, rel_y, scale, fill_rgba in (
-        (t_str, y0, 3, (255, 255, 255, 255)),
-        (s_str, y0 + 38, 2, (254, 240, 138, 255)),
+    half_w = width // 2
+    left_col = np.clip(left_top * (1.0 - y_grad) + left_bot * y_grad, 0, 255).astype(np.uint8)
+    right_col = np.clip(right_top * (1.0 - y_grad) + right_bot * y_grad, 0, 255).astype(np.uint8)
+
+    left_arr = np.broadcast_to(left_col, (height, half_w, 3)).copy()
+    right_arr = np.broadcast_to(right_col, (height, width - half_w, 3)).copy()
+    canvas_rgb = np.concatenate([left_arr, right_arr], axis=1)
+    canvas = Image.fromarray(canvas_rgb, mode="RGB").convert("RGBA")
+
+    draw = ImageDraw.Draw(canvas)
+    draw.rectangle((half_w - 3, 0, half_w + 3, height), fill=(255, 255, 255, 235))
+
+    # Center VS pill badge
+    vs_font = _load_ttf(26)
+    vs_txt = "VS"
+    vb = draw.textbbox((0, 0), vs_txt, font=vs_font)
+    vw, vh = vb[2] - vb[0], vb[3] - vb[1]
+    vy = height // 2
+    draw.ellipse(
+        (half_w - 38, vy - 38, half_w + 38, vy + 38),
+        fill=(15, 23, 42, 245),
+        outline=(250, 204, 21, 255),
+        width=4,
+    )
+    draw.text((half_w - vw // 2, vy - vh // 2 - 2), vs_txt, fill=(250, 204, 21, 255), font=vs_font)
+
+    # Top side headers
+    h_font = _load_ttf(34)
+    s_font = _load_ttf(19)
+    for x0, x1, title, sub in (
+        (16, half_w - 16, left_side.upper()[:16], "SIDE A"),
+        (half_w + 16, width - 16, right_side.upper()[:16], "SIDE B"),
     ):
-        bbox = draw.textbbox((0, 0), txt, font=font)
-        tw = max(bbox[2] - bbox[0], 10)
-        th = max(bbox[3] - bbox[1], 10)
-        t_img = Image.new("RGBA", (tw + 8, th + 6), (0, 0, 0, 0))
-        ImageDraw.Draw(t_img).text((4, 3), txt, fill=fill_rgba, font=font)
-        sw = tw * scale
-        sh = th * scale
-        t_scaled = t_img.resize((sw, sh), Image.Resampling.NEAREST)
-        cx = (x0 + x1) // 2 - sw // 2
-        # Subtle dark backing for legibility
-        draw._image.paste(t_scaled, (cx + 2, rel_y + 2), t_scaled)
-        draw._image.paste(t_scaled, (cx, rel_y), t_scaled)
+        tb = draw.textbbox((0, 0), title, font=h_font)
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        cx = (x0 + x1) // 2
+        draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 160), font=h_font)
+        draw.text((cx - tw // 2, 40), title, fill=(255, 255, 255, 255), font=h_font)
+
+        sb = draw.textbbox((0, 0), sub, font=s_font)
+        sw = sb[2] - sb[0]
+        draw.text((cx - sw // 2, 82), sub, fill=(254, 240, 138, 255), font=s_font)
+
+    return canvas
 
 
 def _compute_zigzag_coords(
-    side: str, idx: int, visual_size: int, width: int, height: int
+    side: str, idx: int, card_w: int, card_h: int, width: int, height: int
 ) -> tuple[int, int]:
-    """
-    Computes zig-zag (staggered) non-overlapping positions below the top header + emblem.
-    Matches the staggered left/right wave inside each half seen in the reference short.
-    """
+    """Computes non-overlapping zig-zag coordinates inside Left or Right half."""
     half_w = width // 2
     start_y = 355
-    end_y = height - 150
+    end_y = height - 120
     usable_h = max(end_y - start_y, 400)
 
-    # 7 portrait slots below the top emblem (1 emblem + 7 portraits = 8 side assets)
     rows = 7
     row_step = usable_h / rows
     cy = int(start_y + (idx + 0.5) * row_step)
-    y = cy - visual_size // 2
+    y = cy - card_h // 2
 
-    # Zig-zag horizontal wave within each half
-    wave = -26 if (idx % 2 == 0) else 26
+    wave = -24 if (idx % 2 == 0) else 24
     if side == "Left":
         center_x = half_w // 2 + wave
     else:
         center_x = half_w + (width - half_w) // 2 + wave
 
-    x = int(center_x - visual_size // 2)
+    x = int(center_x - card_w // 2)
     return x, y
 
 
 def _render_callout_overlay(width: int, height: int, scale: float) -> Image.Image:
-    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 125))
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 130))
     draw = ImageDraw.Draw(overlay)
 
-    base_w = 720
-    base_h = 240
-    cw = max(90, int(base_w * scale))
-    ch = max(45, int(base_h * scale))
+    base_w = 740
+    base_h = 230
+    cw = max(100, int(base_w * scale))
+    ch = max(50, int(base_h * scale))
     x0 = (width - cw) // 2
     y0 = (height - ch) // 2
     x1 = x0 + cw
@@ -445,28 +532,24 @@ def _render_callout_overlay(width: int, height: int, scale: float) -> Image.Imag
 
     draw.rounded_rectangle(
         (x0, y0, x1, y1),
-        radius=max(14, int(34 * scale)),
+        radius=max(14, int(32 * scale)),
         fill=(15, 23, 42, 245),
         outline=(250, 204, 21, 255),
-        width=max(2, int(6 * scale)),
+        width=max(2, int(5 * scale)),
     )
 
-    font = ImageFont.load_default()
-    for txt, rel_y, px_scale, col in (
-        ("LIKE • SUBSCRIBE • BELL", 0.35, 3, (255, 255, 255, 255)),
-        ("RIVAL SIDE REVEAL NEXT", 0.66, 2, (250, 204, 21, 255)),
-    ):
-        bbox = draw.textbbox((0, 0), txt, font=font)
-        tw = max(bbox[2] - bbox[0], 10)
-        th = max(bbox[3] - bbox[1], 10)
-        t_img = Image.new("RGBA", (tw + 8, th + 6), (0, 0, 0, 0))
-        ImageDraw.Draw(t_img).text((4, 3), txt, fill=col, font=font)
-        sw = max(12, int(tw * px_scale * scale))
-        sh = max(8, int(th * px_scale * scale))
-        t_scaled = t_img.resize((sw, sh), Image.Resampling.NEAREST)
-        overlay.paste(
-            t_scaled, ((width - sw) // 2, y0 + int(ch * rel_y) - sh // 2), t_scaled
-        )
+    main_font = _load_ttf(max(14, int(34 * scale)))
+    sub_font = _load_ttf(max(11, int(22 * scale)))
+
+    t1 = "LIKE • SUBSCRIBE • BELL"
+    b1 = draw.textbbox((0, 0), t1, font=main_font)
+    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
+    draw.text(((width - w1) // 2, y0 + int(ch * 0.34) - h1 // 2), t1, fill=(255, 255, 255, 255), font=main_font)
+
+    t2 = "RIVAL SIDE REVEAL NEXT"
+    b2 = draw.textbbox((0, 0), t2, font=sub_font)
+    w2, h2 = b2[2] - b2[0], b2[3] - b2[1]
+    draw.text(((width - w2) // 2, y0 + int(ch * 0.67) - h2 // 2), t2, fill=(250, 204, 21, 255), font=sub_font)
 
     return overlay
 
@@ -505,19 +588,14 @@ def _ease_back(t: float) -> float:
 def render_verified_matchup_video(
     plan: dict,
     transition_style: str = "Smooth Wipe",
+    visual_filter: str = "Vibrant Punch",
+    show_labels: bool = True,
     duration_sec: int = 24,
     fps: int = 24,
     custom_music_bytes: bytes | None = None,
     custom_music_ext: str = ".mp3",
     progress_callback: Callable[[float, str], None] | None = None,
 ) -> tuple[bytes | None, str]:
-    """
-    Renders a professional 9:16 (1080x1920) split-screen Short with:
-      - Red Left vs Blue Right split background and center divider
-      - Top side headers + circular emblems
-      - Zig-zag non-overlapping circular portraits (Left Act 1 -> Blur Callout Act 2 -> Right Act 3)
-      - Smooth transition effects + uploaded audio attachment
-    """
     if not HAS_IMAGEIO or imageio is None:
         return None, "Install `imageio` and `imageio-ffmpeg` to render MP4."
 
@@ -536,58 +614,68 @@ def render_verified_matchup_video(
     half_w = width // 2
     total_frames = max(int(duration_sec * fps), fps * 6)
 
-    # Rich crimson left / cobalt right split canvas
-    base = Image.new("RGBA", (width, height), (15, 23, 42, 255))
-    base.paste(Image.new("RGBA", (half_w, height), (214, 24, 24, 255)), (0, 0))
-    base.paste(Image.new("RGBA", (width - half_w, height), (18, 64, 214, 255)), (half_w, 0))
-
-    draw = ImageDraw.Draw(base)
-    draw.rectangle((half_w - 3, 0, half_w + 3, height), fill=(255, 255, 255, 230))
-
     left_side = plan.get("left_side", "Left")
     right_side = plan.get("right_side", "Right")
-    _draw_pro_header(draw, 16, 44, half_w - 16, left_side, "SQUAD")
-    _draw_pro_header(draw, half_w + 16, 44, width - 16, right_side, "SQUAD")
+    base = _build_split_arena_canvas(width, height, left_side, right_side)
 
-    # Separate top emblem (index 0 if >=2 items) from zig-zag portrait stack
-    emblem_sz = 148
-    portrait_sz = 166
-    shadow_pad = 12
-    vis_emblem = emblem_sz + shadow_pad * 2
-    vis_portrait = portrait_sz + shadow_pad * 2
+    emblem_sz = 142
+    portrait_sz = 158
 
     left_emblem: tuple[Image.Image, tuple[int, int]] | None = None
     left_portraits_raw = left_items
     if len(left_items) >= 2:
-        left_emblem = (
-            _make_pro_circle(left_items[0]["image"], emblem_sz, (250, 204, 21), is_emblem=True),
-            (half_w // 2 - vis_emblem // 2, 138),
+        e_card = _make_pro_card(
+            left_items[0]["image"],
+            emblem_sz,
+            (250, 204, 21),
+            left_items[0].get("label", ""),
+            show_label=False,
+            filter_name=visual_filter,
+            is_emblem=True,
         )
+        left_emblem = (e_card, (half_w // 2 - e_card.width // 2, 128))
         left_portraits_raw = left_items[1:8]
 
     right_emblem: tuple[Image.Image, tuple[int, int]] | None = None
     right_portraits_raw = right_items
     if len(right_items) >= 2:
-        right_emblem = (
-            _make_pro_circle(right_items[0]["image"], emblem_sz, (250, 204, 21), is_emblem=True),
-            (half_w + (width - half_w) // 2 - vis_emblem // 2, 138),
+        e_card = _make_pro_card(
+            right_items[0]["image"],
+            emblem_sz,
+            (250, 204, 21),
+            right_items[0].get("label", ""),
+            show_label=False,
+            filter_name=visual_filter,
+            is_emblem=True,
         )
+        right_emblem = (e_card, (half_w + (width - half_w) // 2 - e_card.width // 2, 128))
         right_portraits_raw = right_items[1:8]
 
-    left_slots = [
-        (
-            _make_pro_circle(it["image"], portrait_sz, (255, 255, 255), is_emblem=False),
-            _compute_zigzag_coords("Left", i, vis_portrait, width, height),
+    left_slots: list[tuple[Image.Image, tuple[int, int]]] = []
+    for i, it in enumerate(left_portraits_raw[:7]):
+        card = _make_pro_card(
+            it["image"],
+            portrait_sz,
+            (254, 202, 202),
+            it.get("label", ""),
+            show_label=show_labels,
+            filter_name=visual_filter,
+            is_emblem=False,
         )
-        for i, it in enumerate(left_portraits_raw[:7])
-    ]
-    right_slots = [
-        (
-            _make_pro_circle(it["image"], portrait_sz, (255, 255, 255), is_emblem=False),
-            _compute_zigzag_coords("Right", i, vis_portrait, width, height),
+        left_slots.append((card, _compute_zigzag_coords("Left", i, card.width, card.height, width, height)))
+
+    right_slots: list[tuple[Image.Image, tuple[int, int]]] = []
+    for i, it in enumerate(right_portraits_raw[:7]):
+        card = _make_pro_card(
+            it["image"],
+            portrait_sz,
+            (191, 219, 254),
+            it.get("label", ""),
+            show_label=show_labels,
+            filter_name=visual_filter,
+            is_emblem=False,
         )
-        for i, it in enumerate(right_portraits_raw[:7])
-    ]
+        right_slots.append((card, _compute_zigzag_coords("Right", i, card.width, card.height, width, height)))
 
     blur_duration = max(int(2.2 * fps), 24)
     blur_start = int(total_frames * 0.42)
@@ -626,7 +714,6 @@ def render_verified_matchup_video(
                     e_img, (ex, ey) = right_emblem
                     frame.paste(e_img, (ex, ey), e_img)
 
-                # Act 1: Left zig-zag portraits
                 for idx, (c_img, (tx, ty)) in enumerate(left_slots):
                     sf = left_appear[idx]
                     if f_idx < sf:
@@ -635,20 +722,19 @@ def render_verified_matchup_video(
                     if el < pop_frames:
                         prog_t = el / pop_frames
                         scale = max(0.06, _ease_back(prog_t))
-                        slide_y = int((1.0 - min(1.0, prog_t)) * 32)
+                        slide_y = int((1.0 - min(1.0, prog_t)) * 30)
                     else:
                         pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
                         scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
                         slide_y = 0
 
-                    nw = max(20, int(vis_portrait * scale))
-                    nh = max(20, int(vis_portrait * scale))
+                    nw = max(24, int(c_img.width * scale))
+                    nh = max(24, int(c_img.height * scale))
                     rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
-                    ox = tx + (vis_portrait - nw) // 2
-                    oy = ty + (vis_portrait - nh) // 2 + slide_y
+                    ox = tx + (c_img.width - nw) // 2
+                    oy = ty + (c_img.height - nh) // 2 + slide_y
                     frame.paste(rs, (ox, oy), rs)
 
-                # Act 3: Right zig-zag portraits after blur callout
                 if f_idx >= blur_end:
                     for idx, (c_img, (tx, ty)) in enumerate(right_slots):
                         sf = right_appear[idx]
@@ -658,20 +744,19 @@ def render_verified_matchup_video(
                         if el < pop_frames:
                             prog_t = el / pop_frames
                             scale = max(0.06, _ease_back(prog_t))
-                            slide_y = int((1.0 - min(1.0, prog_t)) * 32)
+                            slide_y = int((1.0 - min(1.0, prog_t)) * 30)
                         else:
                             pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
                             scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
                             slide_y = 0
 
-                        nw = max(20, int(vis_portrait * scale))
-                        nh = max(20, int(vis_portrait * scale))
+                        nw = max(24, int(c_img.width * scale))
+                        nh = max(24, int(c_img.height * scale))
                         rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
-                        ox = tx + (vis_portrait - nw) // 2
-                        oy = ty + (vis_portrait - nh) // 2 + slide_y
+                        ox = tx + (c_img.width - nw) // 2
+                        oy = ty + (c_img.height - nh) // 2 + slide_y
                         frame.paste(rs, (ox, oy), rs)
 
-                # Act 2: Mid-video blurred callout
                 if blur_start <= f_idx < blur_end:
                     blurred_bg = (
                         frame.convert("RGB")
@@ -734,7 +819,7 @@ def render_verified_matchup_video(
             audio_path.write_bytes(custom_music_bytes)
             if _mux_audio(silent_mp4, audio_path, final_mp4):
                 out_bytes = final_mp4.read_bytes()
-                audio_status = "Uploaded music attached"
+                audio_status = f"Uploaded music attached ({safe_ext})"
             else:
                 out_bytes = silent_mp4.read_bytes()
                 audio_status = "Audio muxing failed; exported video without audio"
