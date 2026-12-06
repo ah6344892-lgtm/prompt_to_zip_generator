@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 import streamlit as st
 
 import video_short_builder as vbuilder
@@ -35,6 +36,7 @@ DRAMATIC_MUSIC_QUERIES = [
 def _init_generator_state() -> None:
     defaults = {
         "video_plan": None,
+        "editor_project_plan": None,
         "video_mp4": None,
         "video_music_note": "",
         "editor_nonce": 0,
@@ -46,6 +48,7 @@ def _init_generator_state() -> None:
         "music_query_input": DRAMATIC_MUSIC_QUERIES[0],
         "last_render_mode": "Spotlight Showcase",
         "open_editor_requested": False,
+        "last_rendered_duration": 24,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -85,6 +88,7 @@ def _on_music_vibe_change() -> None:
 
 def _reset_generator() -> None:
     st.session_state.video_plan = None
+    st.session_state.editor_project_plan = None
     st.session_state.video_mp4 = None
     st.session_state.video_music_note = ""
     st.session_state.fetched_track_bytes = None
@@ -92,6 +96,28 @@ def _reset_generator() -> None:
     st.session_state.topic_input = ""
     st.session_state.open_editor_requested = False
     st.session_state.editor_nonce += 1
+
+
+def _open_editor_with_project() -> None:
+    """Locks current project state into session_state and routes to the editor page."""
+    raw_plan = st.session_state.get("video_plan")
+    if isinstance(raw_plan, dict) and raw_plan.get("items"):
+        locked_proj = vbuilder.StudioProjectState.from_dict(raw_plan).to_dict()
+        st.session_state.video_plan = locked_proj
+        st.session_state.editor_project_plan = vbuilder.StudioProjectState.from_dict(locked_proj).to_dict()
+
+    st.session_state.open_editor_requested = True
+    st.session_state.editor_nonce = int(st.session_state.get("editor_nonce", 0)) + 1
+
+    if hasattr(st, "switch_page"):
+        for target in ("pages/video_editor.py", "video_editor.py", "pages/9_16_Video_Editor.py"):
+            try:
+                st.switch_page(target)
+                return
+            except Exception:
+                continue
+
+    st.rerun()
 
 
 st.markdown(
@@ -339,7 +365,9 @@ if st.button("Generate 9:16 Video", type="primary", use_container_width=True):
             proj_obj.loop_music = bool(loop_music)
             built = proj_obj.to_dict()
             st.session_state.video_plan = built
+            st.session_state.editor_project_plan = vbuilder.StudioProjectState.from_dict(built).to_dict()
             st.session_state.last_render_mode = built.get("mode", "Spotlight Showcase")
+            st.session_state.last_rendered_duration = int(duration_sec)
 
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes: bytes | None = None
@@ -410,12 +438,12 @@ if st.session_state.video_mp4:
     with info_col:
         st.markdown("### Video Actions")
         c_m1, c_m2, c_m3 = st.columns(3)
-        c_m1.metric("Duration", f"{duration_sec}s")
+        c_m1.metric("Duration", f"{st.session_state.last_rendered_duration}s")
         c_m2.metric("Format", st.session_state.last_render_mode)
         c_m3.metric("File Size", f"{size_mb:.2f} MB")
 
         st.markdown(
-            f"""
+            """
             <div class="chapter-card">
                 <strong>Ready for Editing:</strong><br/>
                 Open the dedicated editor page to modify scenes, add/remove slides, adjust timing weights, card shapes, captions, or re-render.
@@ -428,14 +456,7 @@ if st.session_state.video_mp4:
         act1, act2 = st.columns(2)
         with act1:
             if st.button("✏️ Edit Video", type="primary", use_container_width=True):
-                st.session_state.open_editor_requested = True
-                if hasattr(st, "switch_page"):
-                    try:
-                        st.switch_page("pages/video_editor.py")
-                    except Exception:
-                        st.rerun()
-                else:
-                    st.rerun()
+                _open_editor_with_project()
         with act2:
             st.download_button(
                 label="⬇ Download (.mp4)",
@@ -445,7 +466,13 @@ if st.session_state.video_mp4:
                 use_container_width=True,
             )
 
-    if st.session_state.get("open_editor_requested"):
-        st.info(
-            "Editor mode activated. If `pages/video_editor.py` is in your Streamlit `pages/` folder, select **video editor** from the sidebar or run `pages/video_editor.py`."
-        )
+    # Inline fallback if multipage routing is not active in the current runner
+    if st.session_state.get("open_editor_requested") and st.session_state.get("video_plan"):
+        editor_file = Path("pages/video_editor.py")
+        st.markdown("---")
+        st.subheader("Dedicated Video Editor")
+        if editor_file.exists():
+            st.caption("Loaded editor workspace with your generated project.")
+            exec(compile(editor_file.read_text(encoding="utf-8"), str(editor_file), "exec"), {})
+        else:
+            st.warning("`pages/video_editor.py` was not found in the current working directory.")

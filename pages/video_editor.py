@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 from PIL import Image
 import streamlit as st
 
 import video_short_builder as vbuilder
 
-st.set_page_config(
-    page_title="9:16 Video Editor",
-    page_icon="✂️",
-    layout="wide",
-)
+try:
+    st.set_page_config(
+        page_title="9:16 Video Editor",
+        page_icon="✂️",
+        layout="wide",
+    )
+except Exception:
+    pass
 
 st.title("9:16 Video Editor")
 st.caption(
@@ -21,12 +25,15 @@ st.caption(
 def _init_editor_state() -> None:
     defaults = {
         "video_plan": None,
+        "editor_project_plan": None,
         "video_mp4": None,
         "video_music_note": "",
         "editor_nonce": 0,
         "fetched_track_bytes": None,
         "fetched_track_meta": None,
         "last_render_mode": "Spotlight Showcase",
+        "open_editor_requested": False,
+        "last_rendered_duration": 24,
     }
     for k, v in defaults.items():
         if k not in st.session_state:
@@ -35,25 +42,42 @@ def _init_editor_state() -> None:
 
 _init_editor_state()
 
+
+def _go_back_to_generator() -> None:
+    st.session_state.open_editor_requested = False
+    if hasattr(st, "switch_page"):
+        for target in ("pages/video_generator.py", "video_generator.py", "pages/9_16_Video_Studio.py"):
+            try:
+                st.switch_page(target)
+                return
+            except Exception:
+                continue
+    st.rerun()
+
+
+def _resolve_active_plan() -> dict | None:
+    for key in ("editor_project_plan", "video_plan"):
+        cand = st.session_state.get(key)
+        if isinstance(cand, dict) and cand.get("items"):
+            return vbuilder.StudioProjectState.from_dict(cand).to_dict()
+    return None
+
+
 top_l, top_r = st.columns([4.0, 1.2])
 with top_r:
-    if st.button("⬅ Back to Generator", use_container_width=True):
-        if hasattr(st, "switch_page"):
-            try:
-                st.switch_page("pages/video_generator.py")
-            except Exception:
-                st.rerun()
-        else:
-            st.rerun()
+    if st.button("⬅ Back to Generator", use_container_width=True, key="ed_back_btn"):
+        _go_back_to_generator()
 
-plan: dict | None = st.session_state.get("video_plan")
+plan: dict | None = _resolve_active_plan()
 
-if not plan or not isinstance(plan, dict) or not plan.get("items"):
+if not plan:
     st.warning("No generated video project found in session yet. Please generate a video first.")
     st.stop()
 
 proj = vbuilder.StudioProjectState.from_dict(plan)
 nonce = int(st.session_state.get("editor_nonce", 0))
+
+st.info(f"Loaded Project: **{proj.topic or 'Untitled Short'}** • Mode: **{proj.mode}** • Scenes: **{len(proj.items)}**")
 
 # Project & Text Settings
 st.markdown("### Project & Captions")
@@ -61,25 +85,19 @@ p1, p2, p3 = st.columns(3)
 with p1:
     proj.topic = st.text_input("Video Topic / Title", value=proj.topic, key=f"ed_topic_{nonce}")
 with p2:
+    mode_options = ["Spotlight Showcase", "Versus Split", "Top List", "Story Montage"]
     proj.mode = st.selectbox(
         "Layout Mode",
-        options=["Spotlight Showcase", "Versus Split", "Top List", "Story Montage"],
-        index=(
-            ["Spotlight Showcase", "Versus Split", "Top List", "Story Montage"].index(proj.mode)
-            if proj.mode in ["Spotlight Showcase", "Versus Split", "Top List", "Story Montage"]
-            else 0
-        ),
+        options=mode_options,
+        index=mode_options.index(proj.mode) if proj.mode in mode_options else 0,
         key=f"ed_mode_{nonce}",
     )
 with p3:
+    acc_options = list(vbuilder.ACCENT_PALETTES.keys())
     proj.accent_color = st.selectbox(
         "Accent Trim",
-        options=list(vbuilder.ACCENT_PALETTES.keys()),
-        index=(
-            list(vbuilder.ACCENT_PALETTES.keys()).index(proj.accent_color)
-            if proj.accent_color in vbuilder.ACCENT_PALETTES
-            else 0
-        ),
+        options=acc_options,
+        index=acc_options.index(proj.accent_color) if proj.accent_color in acc_options else 0,
         key=f"ed_accent_{nonce}",
     )
 
@@ -108,22 +126,24 @@ if proj.mode == "Versus Split":
 
 # Render & Visual Controls
 st.markdown("### Render & Visual Polish")
+dur_options = [15, 20, 24, 30, 40]
+fps_options = [24, 30]
+cnt_options = [5, 6, 7, 8]
+
 r1, r2, r3, r4, r5 = st.columns(5)
 with r1:
     proj.duration_sec = st.selectbox(
         "Duration",
-        options=[15, 20, 24, 30, 40],
-        index=[15, 20, 24, 30, 40].index(proj.duration_sec)
-        if proj.duration_sec in [15, 20, 24, 30, 40]
-        else 2,
+        options=dur_options,
+        index=dur_options.index(proj.duration_sec) if proj.duration_sec in dur_options else 2,
         format_func=lambda s: f"{s} sec",
         key=f"ed_dur_{nonce}",
     )
 with r2:
     proj.fps = st.selectbox(
         "FPS",
-        options=[24, 30],
-        index=[24, 30].index(proj.fps) if proj.fps in [24, 30] else 0,
+        options=fps_options,
+        index=fps_options.index(proj.fps) if proj.fps in fps_options else 0,
         format_func=lambda f: f"{f} FPS",
         key=f"ed_fps_{nonce}",
     )
@@ -148,10 +168,8 @@ with r4:
 with r5:
     proj.images_per_side = st.selectbox(
         "Count / Side",
-        options=[5, 6, 7, 8],
-        index=[5, 6, 7, 8].index(proj.images_per_side)
-        if proj.images_per_side in [5, 6, 7, 8]
-        else 2,
+        options=cnt_options,
+        index=cnt_options.index(proj.images_per_side) if proj.images_per_side in cnt_options else 2,
         key=f"ed_cnt_{nonce}",
     )
 
@@ -185,11 +203,21 @@ with w2:
     )
 with w3:
     proj.vignette_strength = st.slider(
-        "Vignette", min_value=0.0, max_value=0.75, value=float(proj.vignette_strength), step=0.05, key=f"ed_vig_{nonce}"
+        "Vignette",
+        min_value=0.0,
+        max_value=0.75,
+        value=float(proj.vignette_strength),
+        step=0.05,
+        key=f"ed_vig_{nonce}",
     )
 with w4:
     proj.grain_strength = st.slider(
-        "Film Grain", min_value=0.0, max_value=0.12, value=float(proj.grain_strength), step=0.01, key=f"ed_grn_{nonce}"
+        "Film Grain",
+        min_value=0.0,
+        max_value=0.12,
+        value=float(proj.grain_strength),
+        step=0.01,
+        key=f"ed_grn_{nonce}",
     )
 
 # Add Custom Scene Slide
@@ -209,11 +237,15 @@ with add_c3:
     )
 with add_c4:
     st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    if st.button("➕ Add Scene", use_container_width=True):
+    if st.button("➕ Add Scene", use_container_width=True, key=f"ed_add_btn_{nonce}"):
         if new_scene_img is not None:
             raw_b = new_scene_img.getvalue()
             ok, msg = vbuilder.validate_image_bytes(raw_b, min_dim=80)
-            img_b = raw_b if ok else vbuilder.make_slate_image(new_scene_label or "Custom Scene", proj.accent_color)
+            img_b = (
+                raw_b
+                if ok
+                else vbuilder.make_slate_image(new_scene_label or "Custom Scene", proj.accent_color)
+            )
             if not ok:
                 st.warning(f"{msg} Used slate image instead.")
         else:
@@ -235,8 +267,10 @@ with add_c4:
         ).to_dict()
         proj.items.append(new_clip)
         proj.sync_sides()
-        st.session_state.video_plan = proj.to_dict()
-        st.session_state.editor_nonce += 1
+        saved_dict = proj.to_dict()
+        st.session_state.video_plan = saved_dict
+        st.session_state.editor_project_plan = saved_dict
+        st.session_state.editor_nonce = nonce + 1
         st.rerun()
 
 # Scene Timeline Cards
@@ -323,17 +357,21 @@ for idx, raw_item in enumerate(proj.items):
 if delete_indices:
     proj.items = updated_items
     proj.sync_sides()
-    st.session_state.video_plan = proj.to_dict()
-    st.session_state.editor_nonce += 1
+    saved_dict = proj.to_dict()
+    st.session_state.video_plan = saved_dict
+    st.session_state.editor_project_plan = saved_dict
+    st.session_state.editor_nonce = nonce + 1
     st.rerun()
 
 proj.items = updated_items
 proj.sync_sides()
-st.session_state.video_plan = proj.to_dict()
+synced_plan = proj.to_dict()
+st.session_state.video_plan = synced_plan
+st.session_state.editor_project_plan = synced_plan
 
 # Re-Render Edited Video
 st.markdown("---")
-if st.button("🎬 Render Edited 9:16 Video", type="primary", use_container_width=True):
+if st.button("🎬 Render Edited 9:16 Video", type="primary", use_container_width=True, key=f"ed_render_{nonce}"):
     prog = st.progress(0.0, text="Re-rendering edited 9:16 MP4...")
     m_bytes = st.session_state.get("fetched_track_bytes")
     t_meta = st.session_state.get("fetched_track_meta") or {}
@@ -345,7 +383,7 @@ if st.button("🎬 Render Edited 9:16 Video", type="primary", use_container_widt
     )
 
     mp4_out, m_note = vbuilder.render_universal_short_video(
-        plan=proj.to_dict(),
+        plan=synced_plan,
         transition_style=proj.transition_style,
         visual_filter=proj.visual_filter,
         accent_color=proj.accent_color,
@@ -367,6 +405,7 @@ if st.button("🎬 Render Edited 9:16 Video", type="primary", use_container_widt
         st.session_state.video_mp4 = mp4_out
         st.session_state.video_music_note = m_note
         st.session_state.last_render_mode = proj.mode
+        st.session_state.last_rendered_duration = int(proj.duration_sec)
         st.success("Edited 9:16 video rendered successfully.")
         st.rerun()
     else:
@@ -387,6 +426,6 @@ if st.session_state.get("video_mp4"):
             mime="video/mp4",
             use_container_width=True,
         )
-        meta_pack = vbuilder.build_shorts_metadata(proj.to_dict())
-        st.text_area("Suggested Title", value=meta_pack["title"], height=68)
-        st.text_area("Suggested Hashtags", value=meta_pack["hashtags"], height=68)
+        meta_pack = vbuilder.build_shorts_metadata(synced_plan)
+        st.text_area("Suggested Title", value=meta_pack["title"], height=68, key=f"ed_meta_t_{nonce}")
+        st.text_area("Suggested Hashtags", value=meta_pack["hashtags"], height=68, key=f"ed_meta_h_{nonce}")

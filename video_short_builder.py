@@ -42,7 +42,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechProStudio/22.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechProStudio/22.1 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 VIDEO_MODES: list[str] = [
     "Auto Detect",
@@ -234,7 +234,11 @@ class SceneClip:
             float(zf[1]) if isinstance(zf, (list, tuple)) and len(zf) >= 2 else 0.24,
         )
         raw_img = data.get("image", b"")
-        if isinstance(raw_img, str):
+        if isinstance(raw_img, memoryview):
+            raw_img = raw_img.tobytes()
+        elif isinstance(raw_img, bytearray):
+            raw_img = bytes(raw_img)
+        elif isinstance(raw_img, str):
             raw_img = raw_img.encode("latin1", errors="ignore")
         return cls(
             clip_id=str(data.get("clip_id") or uuid.uuid4().hex[:10]),
@@ -542,7 +546,6 @@ def serialize_project_json(plan: dict[str, Any]) -> str:
 
 
 def search_external_music_tracks(query: str, limit: int = 8) -> list[dict[str, Any]]:
-    """Fetches external audio tracks from Wikimedia Commons and Internet Archive."""
     clean_q = " ".join((query or "").strip().split()) or "dark electronic beat"
     tracks: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -1800,49 +1803,64 @@ def _post_process_rgb(
     return final_u8
 
 
-def _mux_audio(
-    silent_mp4: Path,
-    audio_file: Path,
+def _encode_lightweight_mp4(
+    raw_mp4: Path,
     out_mp4: Path,
-    duration_sec: float,
+    fps: int = 24,
+    audio_file: Path | None = None,
+    duration_sec: float = 24.0,
     volume: float = 0.85,
     fade_sec: float = 1.2,
     loop_audio: bool = True,
 ) -> bool:
+    """Re-encodes with bounded bitrate/CRF so 1080x1920 shorts stay fast and ~6-18 MB."""
     if not HAS_IMAGEIO or imageio_ffmpeg is None:
         return False
     exe = imageio_ffmpeg.get_ffmpeg_exe()
-    safe_fade = max(0.1, min(4.0, float(fade_sec)))
-    fade_out_start = max(0.0, duration_sec - safe_fade)
-    af_expr = (
-        f"volume={max(0.1, min(1.5, volume))},"
-        f"afade=t=in:st=0:d={safe_fade:.2f},"
-        f"afade=t=out:st={fade_out_start:.2f}:d={safe_fade:.2f}"
-    )
-    cmd = [exe, "-y", "-i", str(silent_mp4)]
-    if loop_audio:
-        cmd.extend(["-stream_loop", "-1"])
+    cmd = [exe, "-y", "-i", str(raw_mp4)]
+    if audio_file is not None and audio_file.exists():
+        if loop_audio:
+            cmd.extend(["-stream_loop", "-1"])
+        cmd.extend(["-i", str(audio_file)])
+
     cmd.extend(
         [
-            "-i",
-            str(audio_file),
             "-t",
-            f"{duration_sec:.2f}",
-            "-af",
-            af_expr,
+            f"{max(1.0, float(duration_sec)):.2f}",
+            "-r",
+            str(max(12, int(fps))),
             "-c:v",
-            "copy",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "128k",
-            "-movflags",
-            "+faststart",
-            str(out_mp4),
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "26",
+            "-b:v",
+            "2400k",
+            "-maxrate",
+            "3200k",
+            "-bufsize",
+            "6400k",
+            "-pix_fmt",
+            "yuv420p",
         ]
     )
+
+    if audio_file is not None and audio_file.exists():
+        safe_fade = max(0.1, min(4.0, float(fade_sec)))
+        fade_out_start = max(0.0, float(duration_sec) - safe_fade)
+        af_expr = (
+            f"volume={max(0.1, min(1.5, float(volume)))},"
+            f"afade=t=in:st=0:d={safe_fade:.2f},"
+            f"afade=t=out:st={fade_out_start:.2f}:d={safe_fade:.2f}"
+        )
+        cmd.extend(["-af", af_expr, "-c:a", "aac", "-b:a", "128k"])
+    else:
+        cmd.append("-an")
+
+    cmd.extend(["-movflags", "+faststart", str(out_mp4)])
     res = subprocess.run(cmd, capture_output=True, text=True)
-    return res.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 0
+    return res.returncode == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1024
 
 
 def _ease_back(t: float) -> float:
@@ -1951,14 +1969,14 @@ def render_universal_short_video(
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
-        silent_mp4 = tmp_path / "silent.mp4"
-        final_mp4 = tmp_path / "final.mp4"
+        raw_mp4 = tmp_path / "raw_stream.mp4"
+        final_mp4 = tmp_path / "final_short.mp4"
 
         writer = imageio.get_writer(
-            str(silent_mp4),
+            str(raw_mp4),
             fps=fps,
             codec="libx264",
-            quality=7,
+            quality=4,
             pixelformat="yuv420p",
             macro_block_size=None,
         )
@@ -2167,7 +2185,7 @@ def render_universal_short_video(
 
                     if progress_callback and f_idx % max(fps // 2, 1) == 0:
                         progress_callback(
-                            min(0.84, 0.84 * ((f_idx + 1) / total_frames)),
+                            min(0.80, 0.80 * ((f_idx + 1) / total_frames)),
                             f"Rendering 9:16 frames ({int(((f_idx + 1) / total_frames) * 100)}%)...",
                         )
             else:
@@ -2232,18 +2250,15 @@ def render_universal_short_video(
 
                     if progress_callback and f_idx % max(fps // 2, 1) == 0:
                         progress_callback(
-                            min(0.84, 0.84 * ((f_idx + 1) / total_frames)),
+                            min(0.80, 0.80 * ((f_idx + 1) / total_frames)),
                             f"Rendering [{mode}] 9:16 frames ({int(((f_idx + 1) / total_frames) * 100)}%)...",
                         )
         finally:
             writer.close()
 
         actual_dur = float(total_frames / fps)
-        audio_status = f"Silent MP4 [{mode}] ({used_count} selected unique images)"
-
+        audio_path: Path | None = None
         if selected_music_bytes:
-            if progress_callback:
-                progress_callback(0.92, "Attaching & shaping external/uploaded music track...")
             safe_ext = (
                 selected_music_ext
                 if selected_music_ext.startswith(".")
@@ -2251,27 +2266,35 @@ def render_universal_short_video(
             )
             audio_path = tmp_path / f"music_track{safe_ext}"
             audio_path.write_bytes(selected_music_bytes)
-            if _mux_audio(
-                silent_mp4,
-                audio_path,
-                final_mp4,
-                duration_sec=actual_dur,
-                volume=music_volume,
-                fade_sec=music_fade_sec,
-                loop_audio=loop_music,
-            ):
-                out_bytes = final_mp4.read_bytes()
+
+        if progress_callback:
+            progress_callback(0.90, "Compressing & muxing final 9:16 MP4...")
+
+        encoded_ok = _encode_lightweight_mp4(
+            raw_mp4=raw_mp4,
+            out_mp4=final_mp4,
+            fps=fps,
+            audio_file=audio_path,
+            duration_sec=actual_dur,
+            volume=music_volume,
+            fade_sec=music_fade_sec,
+            loop_audio=loop_music,
+        )
+
+        if encoded_ok:
+            out_bytes = final_mp4.read_bytes()
+            if audio_path is not None:
                 loop_lbl = "looped" if loop_music else "trimmed"
-                src_lbl = selected_music_label or f"External/Custom ({safe_ext})"
+                src_lbl = selected_music_label or f"External/Custom ({audio_path.suffix})"
                 audio_status = (
                     f"[{mode}] {src_lbl} ({loop_lbl}, vol {music_volume:.2f}x, fade {music_fade_sec:.1f}s) "
                     f"• {used_count} images"
                 )
             else:
-                out_bytes = silent_mp4.read_bytes()
-                audio_status = f"Audio muxing fallback; exported silent [{mode}] ({used_count} images)"
+                audio_status = f"Silent MP4 [{mode}] ({used_count} selected unique images)"
         else:
-            out_bytes = silent_mp4.read_bytes()
+            out_bytes = raw_mp4.read_bytes()
+            audio_status = f"Direct stream MP4 [{mode}] ({used_count} selected unique images)"
 
     if progress_callback:
         progress_callback(1.0, "Completed")
