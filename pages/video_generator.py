@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Pro Video Studio")
 st.caption(
-    "Next-level 9:16 studio: unique images per run (default 7 per side), smart face centering, "
-    "rank badges, custom image append, looped/faded music, and ready-to-post Shorts copy."
+    "Full pro 9:16 studio: auto-generated background music or uploaded tracks, "
+    "intro hook + blur callout + finale card, 7 per side unique slots, and smart editing."
 )
 
 PRESET_TOPICS = [
@@ -96,22 +96,40 @@ with c4:
         index=0,
     )
 
-m_col1, m_col2, m_col3, m_col4 = st.columns([2.0, 0.9, 0.65, 0.65])
-with m_col1:
+e_col1, e_col2, e_col3 = st.columns(3)
+with e_col1:
+    show_intro_hook = st.checkbox("Intro Hook Banner", value=True)
+with e_col2:
+    show_ranks = st.checkbox("Show Rank Badges (#1, #2...)", value=True)
+with e_col3:
+    show_labels = st.checkbox("Show Name Tags", value=True)
+
+a_col1, a_col2, a_col3, a_col4 = st.columns([1.3, 1.3, 1.1, 0.65])
+with a_col1:
+    music_source = st.selectbox(
+        "Music Engine",
+        options=["Auto Generated Music", "Upload Custom Music"],
+        index=0,
+    )
+with a_col2:
+    auto_music_mood = st.selectbox(
+        "Auto Music Vibe",
+        options=["Stadium Pulse", "Hype Synth", "Cinematic Tension"],
+        index=0,
+        disabled=(music_source != "Auto Generated Music"),
+    )
+with a_col3:
+    music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
+with a_col4:
+    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+    loop_music = st.checkbox("Loop", value=True)
+
+music_file = None
+if music_source == "Upload Custom Music":
     music_file = st.file_uploader(
         "Upload Background Music (MP3 / WAV / OGG / M4A)",
         type=["mp3", "wav", "ogg", "m4a"],
     )
-with m_col2:
-    music_volume = st.slider("Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
-with m_col3:
-    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    loop_music = st.checkbox("Loop", value=True)
-with m_col4:
-    st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-    show_labels = st.checkbox("Names", value=True)
-
-show_ranks = st.checkbox("Show Rank Badges (#1, #2...)", value=True)
 
 if st.button("1. Fetch Fresh Unique Images", type="primary"):
     if not topic.strip():
@@ -296,7 +314,7 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render Next-Level 9:16 Short", type="primary"):
+    if st.button("2. Render Full Pro 9:16 Short", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = (
@@ -311,7 +329,10 @@ if plan is not None:
             accent_color=accent_color,
             show_labels=bool(show_labels),
             show_ranks=bool(show_ranks),
+            show_intro_hook=bool(show_intro_hook),
             images_per_side=int(images_per_side),
+            music_source=music_source,
+            auto_music_mood=auto_music_mood,
             music_volume=float(music_volume),
             loop_music=bool(loop_music),
             duration_sec=int(duration_sec),
@@ -324,7 +345,7 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("9:16 Pro MP4 rendered successfully.")
+            st.success("Full Pro 9:16 MP4 rendered successfully.")
         else:
             st.warning(m_note)
 
@@ -338,7 +359,7 @@ if st.session_state.video_mp4:
     with vid_col:
         st.video(st.session_state.video_mp4, width=260, loop=False)
     with info_col:
-        st.markdown("**9:16 Pro Split-Screen Short (1080×1920)**")
+        st.markdown("**9:16 Full Pro Split-Screen Short (1080×1920)**")
         st.write(f"• **Images / Side:** {images_per_side}")
         st.write(f"• **Filter & Trim:** {visual_filter} • {accent_color}")
         st.write(f"• **Transition:** {transition_style}")
@@ -346,7 +367,7 @@ if st.session_state.video_mp4:
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_nextlevel_short_9x16.mp4",
+            file_name="matchup_full_pro_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
         )

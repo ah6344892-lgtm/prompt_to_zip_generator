@@ -4,8 +4,10 @@ import math
 from pathlib import Path
 import random
 import re
+import struct
 import subprocess
 import tempfile
+import wave
 from typing import Callable
 
 import numpy as np
@@ -36,7 +38,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/12.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/13.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -190,6 +192,74 @@ def build_shorts_metadata(plan: dict) -> dict:
     )
     tags = f"#{clean_l}Vs{clean_r} #{clean_l} #{clean_r} #{clean_sp}Shorts #Shorts #Comparison"
     return {"title": title, "description": desc, "hashtags": tags}
+
+
+def generate_auto_music_wav(
+    duration_sec: float,
+    mood: str = "Stadium Pulse",
+    sample_rate: int = 22050,
+) -> bytes:
+    """Synthesizes a clean, rhythmic background track in WAV format with fade-in & fade-out."""
+    n_samples = max(int(duration_sec * sample_rate), sample_rate)
+    t = np.arange(n_samples, dtype=np.float64) / sample_rate
+
+    if mood == "Hype Synth":
+        bpm = 132.0
+        root_hz = 65.41  # C2
+        notes = [1.0, 1.1892, 1.4983, 1.7818, 2.0, 1.4983]
+    elif mood == "Cinematic Tension":
+        bpm = 96.0
+        root_hz = 55.0  # A1
+        notes = [1.0, 1.1225, 1.3348, 1.4983, 1.1892, 1.0]
+    else:  # Stadium Pulse
+        bpm = 124.0
+        root_hz = 58.27  # Bb1
+        notes = [1.0, 1.0, 1.3348, 1.4983, 1.0, 1.1892]
+
+    beat_sec = 60.0 / bpm
+    step_sec = beat_sec / 2.0
+    step_idx = np.floor(t / step_sec).astype(np.int64)
+    step_pos = (t % step_sec) / step_sec
+
+    note_mult = np.array([notes[i % len(notes)] for i in step_idx], dtype=np.float64)
+    bass_freq = root_hz * note_mult
+    bass_phase = 2.0 * np.pi * np.cumsum(bass_freq) / sample_rate
+    bass_wave = (
+        0.55 * np.sin(bass_phase)
+        + 0.22 * np.sin(2.0 * bass_phase)
+        + 0.08 * np.sin(3.0 * bass_phase)
+    ) * (0.45 + 0.55 * np.exp(-3.2 * step_pos))
+
+    beat_pos = (t % beat_sec) / beat_sec
+    kick_env = np.exp(-14.0 * beat_pos)
+    kick_freq = 52.0 + 95.0 * np.exp(-22.0 * beat_pos)
+    kick_phase = 2.0 * np.pi * np.cumsum(kick_freq) / sample_rate
+    kick_wave = 0.42 * np.sin(kick_phase) * kick_env
+
+    arp_freq = bass_freq * 4.0
+    arp_phase = 2.0 * np.pi * np.cumsum(arp_freq) / sample_rate
+    arp_env = np.exp(-6.0 * step_pos)
+    arp_wave = 0.11 * np.sin(arp_phase) * arp_env
+
+    mix = bass_wave + kick_wave + arp_wave
+
+    fade_in = np.minimum(1.0, t / 1.0)
+    fade_out = np.minimum(1.0, np.maximum(0.0, (duration_sec - t) / 1.2))
+    mix = mix * fade_in * fade_out
+
+    peak = float(np.max(np.abs(mix))) if mix.size > 0 else 1.0
+    if peak > 1e-6:
+        mix = mix * (0.78 / peak)
+
+    pcm16 = np.clip(mix * 32767.0, -32767.0, 32767.0).astype(np.int16)
+
+    buf = BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(struct.pack(f"<{len(pcm16)}h", *pcm16))
+    return buf.getvalue()
 
 
 def _match_side_key(side_label: str) -> str | None:
@@ -444,13 +514,13 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
     idea_text = (
         f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
         f"{len(right_items)} Right [{right_side}]): unique images per run, face-centered circles, "
-        f"zig-zag stack with rank pills, mid-video blur callout, and looped/faded background music."
+        f"zig-zag stack with rank pills, intro hook, blur callout, finale card, and auto/uploaded music."
     )
     prompt_text = (
         f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Production: Unique slots, smart face centering, blur callout, finale card, faded audio."
+        f"- Production: Unique slots, smart face centering, intro hook, blur callout, finale card, audio mix."
     )
 
     return {
@@ -620,7 +690,6 @@ def _build_split_arena_canvas(
     canvas = Image.fromarray(canvas_rgb, mode="RGB").convert("RGBA")
 
     draw = ImageDraw.Draw(canvas)
-    # Subtle horizontal arena guide lines
     for gy in range(360, height - 100, 180):
         draw.line((24, gy, half_w - 24, gy), fill=(255, 255, 255, 24), width=1)
         draw.line((half_w + 24, gy, width - 24, gy), fill=(255, 255, 255, 24), width=1)
@@ -647,7 +716,7 @@ def _build_split_arena_canvas(
         (half_w + 16, width - 16, right_side.upper()[:16], "SIDE B"),
     ):
         tb = draw.textbbox((0, 0), title, font=h_font)
-        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        tw = tb[2] - tb[0]
         cx = (x0 + x1) // 2
         draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 165), font=h_font)
         draw.text((cx - tw // 2, 40), title, fill=(255, 255, 255, 255), font=h_font)
@@ -664,7 +733,7 @@ def _compute_zigzag_coords(
 ) -> tuple[int, int]:
     half_w = width // 2
     start_y = 355
-    end_y = height - 110
+    end_y = height - 115
     usable_h = max(end_y - start_y, 400)
 
     rows = max(slot_count, 1)
@@ -680,6 +749,40 @@ def _compute_zigzag_coords(
 
     x = int(center_x - card_w // 2)
     return x, y
+
+
+def _render_intro_hook_overlay(
+    width: int, height: int, left_side: str, right_side: str, scale: float, accent_rgb: tuple[int, int, int]
+) -> Image.Image:
+    overlay = Image.new("RGBA", (width, height), (0, 0, 0, 120))
+    draw = ImageDraw.Draw(overlay)
+
+    bw = max(140, int(820 * scale))
+    bh = max(70, int(240 * scale))
+    x0 = (width - bw) // 2
+    y0 = (height - bh) // 2
+    x1 = x0 + bw
+    y1 = y0 + bh
+
+    draw.rounded_rectangle(
+        (x0, y0, x1, y1),
+        radius=max(16, int(34 * scale)),
+        fill=(10, 15, 29, 245),
+        outline=(*accent_rgb, 255),
+        width=max(2, int(5 * scale)),
+    )
+    f1 = _load_ttf(max(14, int(32 * scale)))
+    f2 = _load_ttf(max(11, int(21 * scale)))
+    t1 = f"{left_side.upper()[:14]}  VS  {right_side.upper()[:14]}"
+    b1 = draw.textbbox((0, 0), t1, font=f1)
+    w1, h1 = b1[2] - b1[0], b1[3] - b1[1]
+    draw.text(((width - w1) // 2, y0 + int(bh * 0.34) - h1 // 2), t1, fill=(255, 255, 255, 255), font=f1)
+
+    t2 = "ULTIMATE 9:16 SHOWDOWN"
+    b2 = draw.textbbox((0, 0), t2, font=f2)
+    w2, h2 = b2[2] - b2[0], b2[3] - b2[1]
+    draw.text(((width - w2) // 2, y0 + int(bh * 0.67) - h2 // 2), t2, fill=(*accent_rgb, 255), font=f2)
+    return overlay
 
 
 def _render_callout_overlay(
@@ -728,7 +831,7 @@ def _render_finale_banner(
     draw = ImageDraw.Draw(overlay)
     bw, bh = 860, 150
     x0 = (width - bw) // 2
-    y0 = height - bh - 70
+    y0 = height - bh - 76
     x1 = x0 + bw
     y1 = y0 + bh
     draw.rounded_rectangle(
@@ -750,6 +853,18 @@ def _render_finale_banner(
     w2 = b2[2] - b2[0]
     draw.text(((width - w2) // 2, y0 + 84), txt2, fill=(*accent_rgb, 255), font=f_sub)
     return overlay
+
+
+def _draw_timeline_bar(frame_rgb: np.ndarray, progress_frac: float, accent_rgb: tuple[int, int, int]) -> np.ndarray:
+    out = frame_rgb.copy()
+    h, w, _ = out.shape
+    bar_h = 8
+    y0 = h - bar_h
+    out[y0:h, 0:w] = np.array([15, 23, 42], dtype=np.uint8)
+    fill_w = max(0, min(w, int(w * progress_frac)))
+    if fill_w > 0:
+        out[y0:h, 0:fill_w] = np.array(accent_rgb, dtype=np.uint8)
+    return out
 
 
 def _mux_audio(
@@ -827,7 +942,10 @@ def render_verified_matchup_video(
     accent_color: str = "Gold",
     show_labels: bool = True,
     show_ranks: bool = True,
+    show_intro_hook: bool = True,
     images_per_side: int = 7,
+    music_source: str = "Auto Generated Music",
+    auto_music_mood: str = "Stadium Pulse",
     music_volume: float = 0.85,
     loop_music: bool = True,
     duration_sec: int = 24,
@@ -928,23 +1046,27 @@ def render_verified_matchup_video(
             (card, _compute_zigzag_coords("Right", i, r_count, card.width, card.height, width, height))
         )
 
+    intro_end = max(int(1.6 * fps), 16) if show_intro_hook else 0
     blur_duration = max(int(2.2 * fps), 24)
-    blur_start = int(total_frames * 0.42)
-    blur_end = min(total_frames - max(int(1.5 * fps), 18), blur_start + blur_duration)
+    blur_start = max(intro_end + int(2.0 * fps), int(total_frames * 0.44))
+    blur_end = min(total_frames - max(int(1.8 * fps), 20), blur_start + blur_duration)
     blur_end = max(blur_start + 12, blur_end)
     finale_start = max(blur_end + int(0.8 * fps), int(total_frames * 0.86))
 
     pop_frames = max(int(0.45 * fps), 8)
 
-    left_span = max(blur_start - pop_frames - 4, max(len(left_slots), 1))
+    left_start_f = intro_end
+    left_span = max(blur_start - left_start_f - pop_frames - 4, max(len(left_slots), 1))
     left_step = max(left_span / max(len(left_slots), 1), 1.0)
-    left_appear = [int(i * left_step) for i in range(len(left_slots))]
+    left_appear = [left_start_f + int(i * left_step) for i in range(len(left_slots))]
 
     right_span = max(finale_start - blur_end - pop_frames - 4, max(len(right_slots), 1))
     right_step = max(right_span / max(len(right_slots), 1), 1.0)
     right_appear = [blur_end + int(i * right_step) for i in range(len(right_slots))]
 
-    transition_triggers = sorted(set(left_appear + [blur_start, blur_end, finale_start] + right_appear))
+    transition_triggers = sorted(
+        set(([intro_end] if show_intro_hook else []) + left_appear + [blur_start, blur_end, finale_start] + right_appear)
+    )
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
@@ -964,33 +1086,34 @@ def render_verified_matchup_video(
             for f_idx in range(total_frames):
                 frame = base.copy()
 
-                if left_emblem is not None:
+                if left_emblem is not None and f_idx >= intro_end:
                     e_img, (ex, ey) = left_emblem
                     frame.paste(e_img, (ex, ey), e_img)
                 if right_emblem is not None and f_idx >= blur_end:
                     e_img, (ex, ey) = right_emblem
                     frame.paste(e_img, (ex, ey), e_img)
 
-                for idx, (c_img, (tx, ty)) in enumerate(left_slots):
-                    sf = left_appear[idx]
-                    if f_idx < sf:
-                        continue
-                    el = f_idx - sf
-                    if el < pop_frames:
-                        prog_t = el / pop_frames
-                        scale = max(0.06, _ease_back(prog_t))
-                        slide_y = int((1.0 - min(1.0, prog_t)) * 30)
-                    else:
-                        pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
-                        scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
-                        slide_y = 0
+                if f_idx >= intro_end:
+                    for idx, (c_img, (tx, ty)) in enumerate(left_slots):
+                        sf = left_appear[idx]
+                        if f_idx < sf:
+                            continue
+                        el = f_idx - sf
+                        if el < pop_frames:
+                            prog_t = el / pop_frames
+                            scale = max(0.06, _ease_back(prog_t))
+                            slide_y = int((1.0 - min(1.0, prog_t)) * 30)
+                        else:
+                            pulse_t = (f_idx - (sf + pop_frames)) / max(fps, 1)
+                            scale = 1.0 + 0.02 * math.sin(pulse_t * 2.5 + idx)
+                            slide_y = 0
 
-                    nw = max(24, int(c_img.width * scale))
-                    nh = max(24, int(c_img.height * scale))
-                    rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
-                    ox = tx + (c_img.width - nw) // 2
-                    oy = ty + (c_img.height - nh) // 2 + slide_y
-                    frame.paste(rs, (ox, oy), rs)
+                        nw = max(24, int(c_img.width * scale))
+                        nh = max(24, int(c_img.height * scale))
+                        rs = c_img.resize((nw, nh), Image.Resampling.BICUBIC)
+                        ox = tx + (c_img.width - nw) // 2
+                        oy = ty + (c_img.height - nh) // 2 + slide_y
+                        frame.paste(rs, (ox, oy), rs)
 
                 if f_idx >= blur_end:
                     for idx, (c_img, (tx, ty)) in enumerate(right_slots):
@@ -1014,7 +1137,19 @@ def render_verified_matchup_video(
                         oy = ty + (c_img.height - nh) // 2 + slide_y
                         frame.paste(rs, (ox, oy), rs)
 
-                if blur_start <= f_idx < blur_end:
+                if show_intro_hook and f_idx < intro_end:
+                    blurred_intro = (
+                        frame.convert("RGB")
+                        .filter(ImageFilter.GaussianBlur(radius=10))
+                        .convert("RGBA")
+                    )
+                    rel_i = f_idx / max(intro_end, 1)
+                    i_scale = _ease_back(min(1.0, rel_i * 2.4))
+                    hook_ov = _render_intro_hook_overlay(
+                        width, height, left_side, right_side, max(0.2, i_scale), accent_rgb
+                    )
+                    frame = Image.alpha_composite(blurred_intro, hook_ov)
+                elif blur_start <= f_idx < blur_end:
                     blurred_bg = (
                         frame.convert("RGB")
                         .filter(ImageFilter.GaussianBlur(radius=14))
@@ -1054,6 +1189,7 @@ def render_verified_matchup_video(
                                 ).astype(np.uint8)
                             break
 
+                cur_rgb = _draw_timeline_bar(cur_rgb, (f_idx + 1) / max(total_frames, 1), accent_rgb)
                 prev_rgb = cur_rgb
                 writer.append_data(cur_rgb)
 
@@ -1067,17 +1203,35 @@ def render_verified_matchup_video(
 
         used_count = len(left_items) + len(right_items)
         actual_dur = float(total_frames / fps)
-        audio_status = f"Silent MP4 ({used_count} selected unique images)"
-        if custom_music_bytes:
-            if progress_callback:
-                progress_callback(0.92, "Attaching & shaping uploaded music track...")
-            safe_ext = (
+
+        chosen_audio_bytes: bytes | None = None
+        chosen_audio_ext = ".wav"
+        chosen_label = ""
+
+        if music_source == "Upload Custom Music" and custom_music_bytes:
+            chosen_audio_bytes = custom_music_bytes
+            chosen_audio_ext = (
                 custom_music_ext
                 if custom_music_ext.startswith(".")
                 else f".{custom_music_ext or 'mp3'}"
             )
-            audio_path = tmp_path / f"uploaded_music{safe_ext}"
-            audio_path.write_bytes(custom_music_bytes)
+            chosen_label = f"Uploaded ({chosen_audio_ext})"
+        else:
+            if progress_callback:
+                progress_callback(0.88, f"Generating auto background track ({auto_music_mood})...")
+            chosen_audio_bytes = generate_auto_music_wav(
+                duration_sec=actual_dur,
+                mood=auto_music_mood,
+            )
+            chosen_audio_ext = ".wav"
+            chosen_label = f"Auto Music ({auto_music_mood})"
+
+        audio_status = f"Silent MP4 ({used_count} selected unique images)"
+        if chosen_audio_bytes:
+            if progress_callback:
+                progress_callback(0.94, "Mixing & fading background music...")
+            audio_path = tmp_path / f"track{chosen_audio_ext}"
+            audio_path.write_bytes(chosen_audio_bytes)
             if _mux_audio(
                 silent_mp4,
                 audio_path,
@@ -1088,10 +1242,10 @@ def render_verified_matchup_video(
             ):
                 out_bytes = final_mp4.read_bytes()
                 loop_lbl = "looped" if loop_music else "trimmed"
-                audio_status = f"Music attached ({safe_ext}, {loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
+                audio_status = f"{chosen_label} ({loop_lbl}, vol {music_volume:.2f}x) • {used_count} images"
             else:
                 out_bytes = silent_mp4.read_bytes()
-                audio_status = f"Audio muxing failed; exported silent ({used_count} images)"
+                audio_status = f"Audio muxing fallback; exported silent ({used_count} images)"
         else:
             out_bytes = silent_mp4.read_bytes()
 
