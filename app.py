@@ -16,7 +16,7 @@ st.set_page_config(
     page_title="AI Asset Pack Studio",
     page_icon="✦",
     layout="wide",
-    initial_sidebar_state="collapsed",
+    initial_sidebar_state="expanded",
     menu_items={
         "Get help": None,
         "Report a bug": None,
@@ -1149,5 +1149,5 @@ _image_page_path = _BASE_DIR / "pages" / "topic_image_studio.py"
 if _image_page_path.exists():
     _nav_pages.append(st.Page(str(_image_page_path), title="Topic Image Creator", icon="🎨"))
 
-pg = st.navigation(_nav_pages, position="top")
+pg = st.navigation(_nav_pages, position="sidebar")
 pg.run()
