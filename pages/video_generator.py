@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Pro 9:16 split-screen studio: fetch up to 16 verified images (8 Left + 8 Right), "
-    "filter or edit slots, apply visual filters & transitions, and render with your uploaded music."
+    "Fetch fresh, non-repeating verified images (up to 8 Left + 8 Right) on every run, "
+    "edit/remove/replace any slot, and render a 9:16 Short with each image appearing once."
 )
 
 PRESET_TOPICS = [
@@ -60,11 +60,11 @@ music_file = st.file_uploader(
     type=["mp3", "wav", "ogg", "m4a"],
 )
 
-if st.button("1. Fetch & Verify 16 Images (8 Left + 8 Right)", type="primary"):
+if st.button("1. Fetch Fresh Unique Images (8 Left + 8 Right)", type="primary"):
     if not topic.strip():
         st.error("Please enter or select a topic first.")
     else:
-        with st.spinner("Fetching and verifying 8 Left + 8 Right images..."):
+        with st.spinner("Fetching fresh, non-repeating verified images..."):
             st.session_state.video_plan = vbuilder.collect_sixteen_wiki_images(
                 topic=topic.strip(),
                 per_side=8,
@@ -82,7 +82,7 @@ if plan is not None:
 
     items = plan.get("items", [])
     st.subheader(
-        f"Verified Images ({len(items)} Total • {len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
+        f"Unique Verified Images ({len(items)} Total • {len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
     )
 
     f_col1, f_col2 = st.columns([1.2, 2.8])
@@ -115,7 +115,9 @@ if plan is not None:
                 label_visibility="collapsed",
             )
             if replacement is not None:
-                item["image"] = replacement.getvalue()
+                raw_rep = replacement.getvalue()
+                item["image"] = raw_rep
+                item["sig"] = vbuilder._image_signature(raw_rep)
                 item["status"] = f"Replaced ({replacement.name})"
                 st.session_state.video_mp4 = None
                 _sync_sides(plan)
@@ -131,7 +133,7 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render Pro 9:16 Short", type="primary"):
+    if st.button("2. Render Pro 9:16 Short (Each Image Once)", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = (
@@ -154,7 +156,7 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("9:16 Pro MP4 rendered successfully.")
+            st.success("9:16 Pro MP4 rendered with unique images.")
         else:
             st.warning(m_note)
 
@@ -168,14 +170,14 @@ if st.session_state.video_mp4:
         st.video(st.session_state.video_mp4)
     with info_col:
         st.markdown("**9:16 Pro Split-Screen Short (1080×1920)**")
+        st.write("• **Uniqueness:** Each image appears once only")
         st.write(f"• **Filter:** {visual_filter}")
         st.write(f"• **Transition:** {transition_style}")
-        st.write(f"• **Name Tags:** {'On' if show_labels else 'Off'}")
         st.write(f"• **Duration:** {duration_sec}s")
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_pro_short_9x16.mp4",
+            file_name="matchup_unique_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
         )

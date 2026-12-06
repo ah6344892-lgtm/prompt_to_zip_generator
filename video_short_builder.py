@@ -1,6 +1,8 @@
 from io import BytesIO
+import hashlib
 import math
 from pathlib import Path
+import random
 import re
 import subprocess
 import tempfile
@@ -34,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/7.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/8.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -48,6 +50,10 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Easah Suliman",
             "Adnan Yaqoob",
             "Bilal Wali",
+            "Saddam Hussain",
+            "Zesh Rehman",
+            "Mahmood Khan",
+            "Atif Bashir",
         ],
         "cricket": [
             "Babar Azam",
@@ -58,6 +64,10 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Shadab Khan",
             "Haris Rauf",
             "Imam-ul-Haq",
+            "Saim Ayub",
+            "Abrar Ahmed",
+            "Iftikhar Ahmed",
+            "Salman Agha",
         ],
     },
     "ind": {
@@ -71,6 +81,10 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "Sahal Abdul Samad",
             "Brandon Fernandes",
             "Udanta Singh",
+            "Subhasish Bose",
+            "Rahul Bheke",
+            "Manvir Singh",
+            "Liston Colaco",
         ],
         "cricket": [
             "Virat Kohli",
@@ -81,6 +95,10 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
             "KL Rahul",
             "Shubman Gill",
             "Mohammed Shami",
+            "Rishabh Pant",
+            "Suryakumar Yadav",
+            "Kuldeep Yadav",
+            "Axar Patel",
         ],
     },
 }
@@ -116,6 +134,17 @@ def _http_get(url: str, params: dict | None = None, timeout: int = 14):
     return None
 
 
+def _image_signature(img_bytes: bytes) -> str:
+    """Computes a normalized visual signature so duplicate or near-identical images are skipped."""
+    try:
+        with Image.open(BytesIO(img_bytes)) as im:
+            small = im.convert("RGB").resize((24, 24), Image.Resampling.BILINEAR)
+            arr = np.asarray(small, dtype=np.uint8).tobytes()
+            return hashlib.sha256(arr).hexdigest()
+    except Exception:
+        return hashlib.sha256(img_bytes).hexdigest()
+
+
 def parse_matchup_sides(topic: str) -> tuple[str, str, str]:
     clean = " ".join(topic.strip().split())
     low = clean.lower()
@@ -143,22 +172,30 @@ def _match_side_key(side_label: str) -> str | None:
     return None
 
 
-def _search_side_candidates(side_label: str, sport: str, count_needed: int = 8) -> list[str]:
+def _search_side_candidates(
+    side_label: str, sport: str, count_needed: int = 8, rng: random.Random | None = None
+) -> list[str]:
+    rng = rng or random.Random()
     key = _match_side_key(side_label)
-    candidates: list[str] = []
-
+    roster_list: list[str] = []
     if key and key in KNOWN_ROSTERS:
-        candidates.extend(KNOWN_ROSTERS[key].get(sport, KNOWN_ROSTERS[key]["football"]))
+        roster_list = list(KNOWN_ROSTERS[key].get(sport, KNOWN_ROSTERS[key]["football"]))
+        rng.shuffle(roster_list)
 
     queries = [
         f"{side_label} {sport} players",
+        f"{side_label} {sport} squad",
         f"{side_label} national {sport} team",
+        f"{side_label} athletes",
         f"{side_label} {sport}",
-        side_label,
     ]
+    rng.shuffle(queries)
+
+    wiki_hits: list[str] = []
     for q in queries:
-        if len(candidates) >= count_needed + 10:
+        if len(wiki_hits) >= count_needed + 18:
             break
+        offset = rng.choice([0, 5, 10, 15])
         resp = _http_get(
             "https://en.wikipedia.org/w/api.php",
             params={
@@ -166,6 +203,7 @@ def _search_side_candidates(side_label: str, sport: str, count_needed: int = 8) 
                 "list": "search",
                 "srsearch": q,
                 "srlimit": 15,
+                "sroffset": offset,
                 "format": "json",
             },
         )
@@ -188,25 +226,33 @@ def _search_side_candidates(side_label: str, sport: str, count_needed: int = 8) 
                         "stadium",
                         "election",
                         "history of",
+                        "flag of",
+                        "coat of arms",
                     )
                 ):
                     continue
-                if title not in candidates:
-                    candidates.append(title)
+                if title not in wiki_hits and title not in roster_list:
+                    wiki_hits.append(title)
         except Exception:
             continue
 
-    return candidates
+    rng.shuffle(wiki_hits)
+    return roster_list + wiki_hits
 
 
-def _fetch_wiki_image(query_text: str, require_face: bool = True) -> tuple[bytes | None, str]:
+def _fetch_unique_wiki_image(
+    query_text: str,
+    seen_signatures: set[str],
+    rng: random.Random,
+    require_face: bool = True,
+) -> tuple[bytes | None, str, str | None]:
     resp = _http_get(
         "https://en.wikipedia.org/w/api.php",
         params={
             "action": "query",
             "generator": "search",
             "gsrsearch": query_text,
-            "gsrlimit": 5,
+            "gsrlimit": 8,
             "prop": "pageimages",
             "piprop": "thumbnail",
             "pithumbsize": 700,
@@ -214,14 +260,15 @@ def _fetch_wiki_image(query_text: str, require_face: bool = True) -> tuple[bytes
         },
     )
     if resp is None:
-        return None, "Lookup failed"
+        return None, "Lookup failed", None
 
     try:
-        pages = resp.json().get("query", {}).get("pages", {})
+        pages = list(resp.json().get("query", {}).get("pages", {}).values())
     except Exception:
-        return None, "Parse failed"
+        return None, "Parse failed", None
 
-    for page in pages.values():
+    rng.shuffle(pages)
+    for page in pages:
         title = page.get("title", "")
         thumb = page.get("thumbnail")
         if not isinstance(thumb, dict) or not thumb.get("source"):
@@ -232,6 +279,10 @@ def _fetch_wiki_image(query_text: str, require_face: bool = True) -> tuple[bytes
 
         img_resp = _http_get(src, timeout=14)
         if img_resp is None or len(img_resp.content) < 2000:
+            continue
+
+        sig = _image_signature(img_resp.content)
+        if sig in seen_signatures:
             continue
 
         try:
@@ -247,71 +298,116 @@ def _fetch_wiki_image(query_text: str, require_face: bool = True) -> tuple[bytes
                         gray, scaleFactor=1.12, minNeighbors=2, minSize=(30, 30)
                     )
                     if len(faces) == 0:
-                        return img_resp.content, f"Wiki ({title} • Soft)"
-            return img_resp.content, f"Verified ({title})"
+                        return img_resp.content, f"Unique Wiki ({title} • Soft)", sig
+            return img_resp.content, f"Unique Verified ({title})", sig
         except Exception:
             continue
 
-    return None, "No image"
+    return None, "No unique image", None
 
 
-def _collect_side_eight(
-    side_label: str, sport: str, side_tag: str, target_per_side: int = 8
+def _collect_side_unique_eight(
+    side_label: str,
+    sport: str,
+    side_tag: str,
+    seen_signatures: set[str],
+    used_labels: set[str],
+    rng: random.Random,
+    target_per_side: int = 8,
 ) -> list[dict]:
-    candidates = _search_side_candidates(side_label, sport, count_needed=target_per_side)
+    candidates = _search_side_candidates(side_label, sport, count_needed=target_per_side, rng=rng)
     collected: list[dict] = []
-    tried: set[str] = set()
 
     for cand in candidates:
         if len(collected) >= target_per_side:
             break
-        k = cand.lower()
-        if k in tried:
+        lbl_key = f"{side_tag}:{cand}".lower()
+        if lbl_key in used_labels:
             continue
-        tried.add(k)
 
-        img_b, status = _fetch_wiki_image(f"{cand} {side_label}", require_face=True)
+        img_b, status, sig = _fetch_unique_wiki_image(
+            f"{cand} {side_label}", seen_signatures=seen_signatures, rng=rng, require_face=True
+        )
         if not img_b:
-            img_b, status = _fetch_wiki_image(cand, require_face=False)
+            img_b, status, sig = _fetch_unique_wiki_image(
+                cand, seen_signatures=seen_signatures, rng=rng, require_face=False
+            )
 
-        if img_b:
+        if img_b and sig:
+            seen_signatures.add(sig)
+            used_labels.add(lbl_key)
             collected.append(
                 {
                     "label": cand,
                     "side": side_tag,
                     "status": status,
                     "image": img_b,
+                    "sig": sig,
                 }
             )
 
-    pad_idx = 1
-    while len(collected) < target_per_side:
-        extra_b, extra_st = _fetch_wiki_image(f"{side_label} {sport} #{pad_idx}", require_face=False)
-        if not extra_b:
-            extra_b, extra_st = _fetch_wiki_image(side_label, require_face=False)
-        if extra_b:
+    # Broaden search with varied terms if fewer than target_per_side unique images found
+    extra_queries = [
+        f"{side_label} {sport} biography",
+        f"{side_label} {sport} club",
+        f"{side_label} sports personality",
+        f"{side_label} champion",
+        f"{side_label} team",
+        f"{sport} player",
+    ]
+    rng.shuffle(extra_queries)
+    q_idx = 0
+    while len(collected) < target_per_side and q_idx < len(extra_queries) * 2:
+        q = extra_queries[q_idx % len(extra_queries)]
+        q_idx += 1
+        img_b, status, sig = _fetch_unique_wiki_image(
+            q, seen_signatures=seen_signatures, rng=rng, require_face=False
+        )
+        if img_b and sig:
+            seen_signatures.add(sig)
+            slot_lbl = f"{side_label} Pick #{len(collected) + 1}"
             collected.append(
                 {
-                    "label": f"{side_label} #{pad_idx}",
+                    "label": slot_lbl,
                     "side": side_tag,
-                    "status": f"{extra_st} (Slot {len(collected)+1})",
-                    "image": extra_b,
+                    "status": f"{status} (Unique)",
+                    "image": img_b,
+                    "sig": sig,
                 }
             )
-            pad_idx += 1
-        else:
-            break
 
     return collected[:target_per_side]
 
 
 def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
-    """Fetches and verifies up to 16 images: 8 on Left side and 8 on Right side."""
+    """
+    Fetches and verifies up to 16 unique images (8 Left + 8 Right) on every run,
+    enforcing zero duplicate images across both sides.
+    """
     per_side = max(1, min(8, int(per_side)))
     left_side, right_side, sport = parse_matchup_sides(topic)
+    rng = random.Random()
+    seen_signatures: set[str] = set()
+    used_labels: set[str] = set()
 
-    left_items = _collect_side_eight(left_side, sport, side_tag="Left", target_per_side=per_side)
-    right_items = _collect_side_eight(right_side, sport, side_tag="Right", target_per_side=per_side)
+    left_items = _collect_side_unique_eight(
+        left_side,
+        sport,
+        side_tag="Left",
+        seen_signatures=seen_signatures,
+        used_labels=used_labels,
+        rng=rng,
+        target_per_side=per_side,
+    )
+    right_items = _collect_side_unique_eight(
+        right_side,
+        sport,
+        side_tag="Right",
+        seen_signatures=seen_signatures,
+        used_labels=used_labels,
+        rng=rng,
+        target_per_side=per_side,
+    )
 
     combined_items: list[dict] = []
     for i in range(max(len(left_items), len(right_items))):
@@ -321,15 +417,15 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
             combined_items.append(right_items[i])
 
     idea_text = (
-        f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
-        f"{len(right_items)} Right [{right_side}]): gradient arena split, top emblems, zig-zag "
-        f"circular portraits with name pills, mid-video blur callout, and uploaded background music."
+        f"Fresh unique 16-image 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
+        f"{len(right_items)} Right [{right_side}]): every image is deduplicated so no image repeats, "
+        f"animating Left first, mid-video blur callout, then Right with uploaded background music."
     )
     prompt_text = (
-        f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
+        f"9:16 (1080x1920) Unique Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Sequence: Left zig-zag pop-ins -> Mid blur callout -> Right zig-zag pop-ins with name tags."
+        f"- Rule: Each verified image appears once only (zero duplicates) with smooth transitions."
     )
 
     return {
@@ -372,7 +468,6 @@ def _make_pro_card(
     filter_name: str = "Vibrant Punch",
     is_emblem: bool = False,
 ) -> Image.Image:
-    """Builds a crisp circular portrait/emblem with drop shadow, double ring, and optional name pill."""
     shadow_pad = 12
     pill_h = 34 if (show_label and not is_emblem) else 0
     canvas_w = size + shadow_pad * 2 + 24
@@ -440,7 +535,6 @@ def _make_pro_card(
 
 
 def _build_split_arena_canvas(width: int, height: int, left_side: str, right_side: str) -> Image.Image:
-    """Creates a crisp vertical gradient split arena with center divider and VS badge."""
     y_grad = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
     left_top = np.array([220.0, 26.0, 26.0], dtype=np.float32)
     left_bot = np.array([128.0, 12.0, 20.0], dtype=np.float32)
@@ -459,7 +553,6 @@ def _build_split_arena_canvas(width: int, height: int, left_side: str, right_sid
     draw = ImageDraw.Draw(canvas)
     draw.rectangle((half_w - 3, 0, half_w + 3, height), fill=(255, 255, 255, 235))
 
-    # Center VS pill badge
     vs_font = _load_ttf(26)
     vs_txt = "VS"
     vb = draw.textbbox((0, 0), vs_txt, font=vs_font)
@@ -473,7 +566,6 @@ def _build_split_arena_canvas(width: int, height: int, left_side: str, right_sid
     )
     draw.text((half_w - vw // 2, vy - vh // 2 - 2), vs_txt, fill=(250, 204, 21, 255), font=vs_font)
 
-    # Top side headers
     h_font = _load_ttf(34)
     s_font = _load_ttf(19)
     for x0, x1, title, sub in (
@@ -496,7 +588,6 @@ def _build_split_arena_canvas(width: int, height: int, left_side: str, right_sid
 def _compute_zigzag_coords(
     side: str, idx: int, card_w: int, card_h: int, width: int, height: int
 ) -> tuple[int, int]:
-    """Computes non-overlapping zig-zag coordinates inside Left or Right half."""
     half_w = width // 2
     start_y = 355
     end_y = height - 120
@@ -585,6 +676,24 @@ def _ease_back(t: float) -> float:
     return 1.0 + c3 * ((t - 1.0) ** 3) + c1 * ((t - 1.0) ** 2)
 
 
+def _dedupe_items(items: list[dict], limit: int) -> list[dict]:
+    """Ensures each image appears at most once in the video."""
+    unique: list[dict] = []
+    seen_sigs: set[str] = set()
+    for it in items:
+        img_b = it.get("image")
+        if not img_b:
+            continue
+        sig = it.get("sig") or _image_signature(img_b)
+        if sig in seen_sigs:
+            continue
+        seen_sigs.add(sig)
+        unique.append(it)
+        if len(unique) >= limit:
+            break
+    return unique
+
+
 def render_verified_matchup_video(
     plan: dict,
     transition_style: str = "Smooth Wipe",
@@ -599,16 +708,16 @@ def render_verified_matchup_video(
     if not HAS_IMAGEIO or imageio is None:
         return None, "Install `imageio` and `imageio-ffmpeg` to render MP4."
 
-    left_items = [x for x in plan.get("left_items", []) if x.get("image")][:8]
-    right_items = [x for x in plan.get("right_items", []) if x.get("image")][:8]
+    left_items = _dedupe_items(plan.get("left_items", []), limit=8)
+    right_items = _dedupe_items(plan.get("right_items", []), limit=8)
 
     if not left_items and not right_items:
-        fallback = [x for x in plan.get("items", []) if x.get("image")][:16]
+        fallback = _dedupe_items(plan.get("items", []), limit=16)
         left_items = fallback[:8]
         right_items = fallback[8:16]
 
     if not left_items and not right_items:
-        return None, "No verified images available to render the video."
+        return None, "No unique verified images available to render the video."
 
     width, height = 1080, 1920
     half_w = width // 2
@@ -845,6 +954,7 @@ def build_split_screen_short_mp4(
         for fname, img_b in previews
         if img_b
     ]
+    unique_items = _dedupe_items(items, limit=16)
     plan = {
         "topic": side_label,
         "left_side": left_side,
@@ -852,9 +962,9 @@ def build_split_screen_short_mp4(
         "sport": sport,
         "idea": f"9:16 split-screen short for {side_label}",
         "prompt": side_label,
-        "items": items,
-        "left_items": items[:8],
-        "right_items": items[8:16],
+        "items": unique_items,
+        "left_items": unique_items[:8],
+        "right_items": unique_items[8:16],
     }
     return render_verified_matchup_video(
         plan=plan,
