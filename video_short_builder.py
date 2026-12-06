@@ -36,7 +36,7 @@ except Exception:
     imageio_ffmpeg = None
     HAS_IMAGEIO = False
 
-USER_AGENT = "HamzixTechShortsStudio/8.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
+USER_AGENT = "HamzixTechShortsStudio/10.0 (https://hamzixtech.local; hamza@hamzixtech.local)"
 
 KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     "pak": {
@@ -103,6 +103,13 @@ KNOWN_ROSTERS: dict[str, dict[str, list[str]]] = {
     },
 }
 
+ACCENT_PALETTES: dict[str, tuple[int, int, int]] = {
+    "Gold": (250, 204, 21),
+    "Crimson": (248, 113, 113),
+    "Cobalt": (96, 165, 250),
+    "Emerald": (52, 211, 153),
+}
+
 FONT_CANDIDATES: list[str] = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -135,7 +142,6 @@ def _http_get(url: str, params: dict | None = None, timeout: int = 14):
 
 
 def _image_signature(img_bytes: bytes) -> str:
-    """Computes a normalized visual signature so duplicate or near-identical images are skipped."""
     try:
         with Image.open(BytesIO(img_bytes)) as im:
             small = im.convert("RGB").resize((24, 24), Image.Resampling.BILINEAR)
@@ -306,14 +312,14 @@ def _fetch_unique_wiki_image(
     return None, "No unique image", None
 
 
-def _collect_side_unique_eight(
+def _collect_side_unique(
     side_label: str,
     sport: str,
     side_tag: str,
     seen_signatures: set[str],
     used_labels: set[str],
     rng: random.Random,
-    target_per_side: int = 8,
+    target_per_side: int = 7,
 ) -> list[dict]:
     candidates = _search_side_candidates(side_label, sport, count_needed=target_per_side, rng=rng)
     collected: list[dict] = []
@@ -343,10 +349,10 @@ def _collect_side_unique_eight(
                     "status": status,
                     "image": img_b,
                     "sig": sig,
+                    "selected": True,
                 }
             )
 
-    # Broaden search with varied terms if fewer than target_per_side unique images found
     extra_queries = [
         f"{side_label} {sport} biography",
         f"{side_label} {sport} club",
@@ -373,24 +379,22 @@ def _collect_side_unique_eight(
                     "status": f"{status} (Unique)",
                     "image": img_b,
                     "sig": sig,
+                    "selected": True,
                 }
             )
 
     return collected[:target_per_side]
 
 
-def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
-    """
-    Fetches and verifies up to 16 unique images (8 Left + 8 Right) on every run,
-    enforcing zero duplicate images across both sides.
-    """
+def collect_sixteen_wiki_images(topic: str, per_side: int = 7) -> dict:
+    """Fetches and verifies unique images (up to 8 per side, default 7 per side) on every run."""
     per_side = max(1, min(8, int(per_side)))
     left_side, right_side, sport = parse_matchup_sides(topic)
     rng = random.Random()
     seen_signatures: set[str] = set()
     used_labels: set[str] = set()
 
-    left_items = _collect_side_unique_eight(
+    left_items = _collect_side_unique(
         left_side,
         sport,
         side_tag="Left",
@@ -399,7 +403,7 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
         rng=rng,
         target_per_side=per_side,
     )
-    right_items = _collect_side_unique_eight(
+    right_items = _collect_side_unique(
         right_side,
         sport,
         side_tag="Right",
@@ -417,15 +421,15 @@ def collect_sixteen_wiki_images(topic: str, per_side: int = 8) -> dict:
             combined_items.append(right_items[i])
 
     idea_text = (
-        f"Fresh unique 16-image 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
-        f"{len(right_items)} Right [{right_side}]): every image is deduplicated so no image repeats, "
-        f"animating Left first, mid-video blur callout, then Right with uploaded background music."
+        f"Studio 9:16 split-screen Short for '{topic}' ({len(left_items)} Left [{left_side}] + "
+        f"{len(right_items)} Right [{right_side}]): unique images per run, individual slot selection, "
+        f"zig-zag circular stack, mid-video blur callout, and faded uploaded music."
     )
     prompt_text = (
-        f"9:16 (1080x1920) Unique Split-Screen Short for '{left_side} vs {right_side}':\n"
+        f"9:16 (1080x1920) Studio Split-Screen Short for '{left_side} vs {right_side}':\n"
         f"- Left ({left_side}): {', '.join(x['label'] for x in left_items)}\n"
         f"- Right ({right_side}): {', '.join(x['label'] for x in right_items)}\n"
-        f"- Rule: Each verified image appears once only (zero duplicates) with smooth transitions."
+        f"- Editing: Selected unique images only, zig-zag pop-ins, blur callout, smooth audio fade."
     )
 
     return {
@@ -534,7 +538,9 @@ def _make_pro_card(
     return out
 
 
-def _build_split_arena_canvas(width: int, height: int, left_side: str, right_side: str) -> Image.Image:
+def _build_split_arena_canvas(
+    width: int, height: int, left_side: str, right_side: str, accent_rgb: tuple[int, int, int]
+) -> Image.Image:
     y_grad = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None, None]
     left_top = np.array([220.0, 26.0, 26.0], dtype=np.float32)
     left_bot = np.array([128.0, 12.0, 20.0], dtype=np.float32)
@@ -561,10 +567,10 @@ def _build_split_arena_canvas(width: int, height: int, left_side: str, right_sid
     draw.ellipse(
         (half_w - 38, vy - 38, half_w + 38, vy + 38),
         fill=(15, 23, 42, 245),
-        outline=(250, 204, 21, 255),
+        outline=(*accent_rgb, 255),
         width=4,
     )
-    draw.text((half_w - vw // 2, vy - vh // 2 - 2), vs_txt, fill=(250, 204, 21, 255), font=vs_font)
+    draw.text((half_w - vw // 2, vy - vh // 2 - 2), vs_txt, fill=(*accent_rgb, 255), font=vs_font)
 
     h_font = _load_ttf(34)
     s_font = _load_ttf(19)
@@ -573,27 +579,27 @@ def _build_split_arena_canvas(width: int, height: int, left_side: str, right_sid
         (half_w + 16, width - 16, right_side.upper()[:16], "SIDE B"),
     ):
         tb = draw.textbbox((0, 0), title, font=h_font)
-        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        tw = tb[2] - tb[0]
         cx = (x0 + x1) // 2
         draw.text((cx - tw // 2 + 2, 42), title, fill=(0, 0, 0, 160), font=h_font)
         draw.text((cx - tw // 2, 40), title, fill=(255, 255, 255, 255), font=h_font)
 
         sb = draw.textbbox((0, 0), sub, font=s_font)
         sw = sb[2] - sb[0]
-        draw.text((cx - sw // 2, 82), sub, fill=(254, 240, 138, 255), font=s_font)
+        draw.text((cx - sw // 2, 82), sub, fill=(*accent_rgb, 255), font=s_font)
 
     return canvas
 
 
 def _compute_zigzag_coords(
-    side: str, idx: int, card_w: int, card_h: int, width: int, height: int
+    side: str, idx: int, slot_count: int, card_w: int, card_h: int, width: int, height: int
 ) -> tuple[int, int]:
     half_w = width // 2
     start_y = 355
-    end_y = height - 120
+    end_y = height - 110
     usable_h = max(end_y - start_y, 400)
 
-    rows = 7
+    rows = max(slot_count, 1)
     row_step = usable_h / rows
     cy = int(start_y + (idx + 0.5) * row_step)
     y = cy - card_h // 2
@@ -608,7 +614,9 @@ def _compute_zigzag_coords(
     return x, y
 
 
-def _render_callout_overlay(width: int, height: int, scale: float) -> Image.Image:
+def _render_callout_overlay(
+    width: int, height: int, scale: float, accent_rgb: tuple[int, int, int]
+) -> Image.Image:
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 130))
     draw = ImageDraw.Draw(overlay)
 
@@ -625,7 +633,7 @@ def _render_callout_overlay(width: int, height: int, scale: float) -> Image.Imag
         (x0, y0, x1, y1),
         radius=max(14, int(32 * scale)),
         fill=(15, 23, 42, 245),
-        outline=(250, 204, 21, 255),
+        outline=(*accent_rgb, 255),
         width=max(2, int(5 * scale)),
     )
 
@@ -640,15 +648,28 @@ def _render_callout_overlay(width: int, height: int, scale: float) -> Image.Imag
     t2 = "RIVAL SIDE REVEAL NEXT"
     b2 = draw.textbbox((0, 0), t2, font=sub_font)
     w2, h2 = b2[2] - b2[0], b2[3] - b2[1]
-    draw.text(((width - w2) // 2, y0 + int(ch * 0.67) - h2 // 2), t2, fill=(250, 204, 21, 255), font=sub_font)
+    draw.text(((width - w2) // 2, y0 + int(ch * 0.67) - h2 // 2), t2, fill=(*accent_rgb, 255), font=sub_font)
 
     return overlay
 
 
-def _mux_audio(silent_mp4: Path, audio_file: Path, out_mp4: Path) -> bool:
+def _mux_audio(
+    silent_mp4: Path,
+    audio_file: Path,
+    out_mp4: Path,
+    duration_sec: float,
+    volume: float = 0.85,
+    fade_sec: float = 1.2,
+) -> bool:
     if not HAS_IMAGEIO or imageio_ffmpeg is None:
         return False
     exe = imageio_ffmpeg.get_ffmpeg_exe()
+    fade_out_start = max(0.0, duration_sec - fade_sec)
+    af_expr = (
+        f"volume={max(0.1, min(1.5, volume))},"
+        f"afade=t=in:st=0:d={fade_sec},"
+        f"afade=t=out:st={fade_out_start:.2f}:d={fade_sec}"
+    )
     cmd = [
         exe,
         "-y",
@@ -656,12 +677,16 @@ def _mux_audio(silent_mp4: Path, audio_file: Path, out_mp4: Path) -> bool:
         str(silent_mp4),
         "-i",
         str(audio_file),
+        "-af",
+        af_expr,
         "-c:v",
         "copy",
         "-c:a",
         "aac",
         "-b:a",
         "128k",
+        "-movflags",
+        "+faststart",
         "-shortest",
         str(out_mp4),
     ]
@@ -676,11 +701,12 @@ def _ease_back(t: float) -> float:
     return 1.0 + c3 * ((t - 1.0) ** 3) + c1 * ((t - 1.0) ** 2)
 
 
-def _dedupe_items(items: list[dict], limit: int) -> list[dict]:
-    """Ensures each image appears at most once in the video."""
-    unique: list[dict] = []
+def _select_unique_items(items: list[dict], limit: int) -> list[dict]:
+    selected_only: list[dict] = []
     seen_sigs: set[str] = set()
     for it in items:
+        if not it.get("selected", True):
+            continue
         img_b = it.get("image")
         if not img_b:
             continue
@@ -688,17 +714,20 @@ def _dedupe_items(items: list[dict], limit: int) -> list[dict]:
         if sig in seen_sigs:
             continue
         seen_sigs.add(sig)
-        unique.append(it)
-        if len(unique) >= limit:
+        selected_only.append(it)
+        if len(selected_only) >= limit:
             break
-    return unique
+    return selected_only
 
 
 def render_verified_matchup_video(
     plan: dict,
     transition_style: str = "Smooth Wipe",
     visual_filter: str = "Vibrant Punch",
+    accent_color: str = "Gold",
     show_labels: bool = True,
+    images_per_side: int = 7,
+    music_volume: float = 0.85,
     duration_sec: int = 24,
     fps: int = 24,
     custom_music_bytes: bytes | None = None,
@@ -708,27 +737,29 @@ def render_verified_matchup_video(
     if not HAS_IMAGEIO or imageio is None:
         return None, "Install `imageio` and `imageio-ffmpeg` to render MP4."
 
-    left_items = _dedupe_items(plan.get("left_items", []), limit=8)
-    right_items = _dedupe_items(plan.get("right_items", []), limit=8)
+    cap_side = max(1, min(8, int(images_per_side)))
+    left_items = _select_unique_items(plan.get("left_items", []), limit=cap_side)
+    right_items = _select_unique_items(plan.get("right_items", []), limit=cap_side)
 
     if not left_items and not right_items:
-        fallback = _dedupe_items(plan.get("items", []), limit=16)
-        left_items = fallback[:8]
-        right_items = fallback[8:16]
+        fallback = _select_unique_items(plan.get("items", []), limit=cap_side * 2)
+        left_items = fallback[:cap_side]
+        right_items = fallback[cap_side : cap_side * 2]
 
     if not left_items and not right_items:
-        return None, "No unique verified images available to render the video."
+        return None, "No selected unique images available to render the video."
 
+    accent_rgb = ACCENT_PALETTES.get(accent_color, (250, 204, 21))
     width, height = 1080, 1920
     half_w = width // 2
     total_frames = max(int(duration_sec * fps), fps * 6)
 
     left_side = plan.get("left_side", "Left")
     right_side = plan.get("right_side", "Right")
-    base = _build_split_arena_canvas(width, height, left_side, right_side)
+    base = _build_split_arena_canvas(width, height, left_side, right_side, accent_rgb)
 
-    emblem_sz = 142
-    portrait_sz = 158
+    emblem_sz = 136
+    portrait_sz = 152 if cap_side >= 7 else 160
 
     left_emblem: tuple[Image.Image, tuple[int, int]] | None = None
     left_portraits_raw = left_items
@@ -736,14 +767,14 @@ def render_verified_matchup_video(
         e_card = _make_pro_card(
             left_items[0]["image"],
             emblem_sz,
-            (250, 204, 21),
+            accent_rgb,
             left_items[0].get("label", ""),
             show_label=False,
             filter_name=visual_filter,
             is_emblem=True,
         )
-        left_emblem = (e_card, (half_w // 2 - e_card.width // 2, 128))
-        left_portraits_raw = left_items[1:8]
+        left_emblem = (e_card, (half_w // 2 - e_card.width // 2, 126))
+        left_portraits_raw = left_items[1:]
 
     right_emblem: tuple[Image.Image, tuple[int, int]] | None = None
     right_portraits_raw = right_items
@@ -751,17 +782,18 @@ def render_verified_matchup_video(
         e_card = _make_pro_card(
             right_items[0]["image"],
             emblem_sz,
-            (250, 204, 21),
+            accent_rgb,
             right_items[0].get("label", ""),
             show_label=False,
             filter_name=visual_filter,
             is_emblem=True,
         )
-        right_emblem = (e_card, (half_w + (width - half_w) // 2 - e_card.width // 2, 128))
-        right_portraits_raw = right_items[1:8]
+        right_emblem = (e_card, (half_w + (width - half_w) // 2 - e_card.width // 2, 126))
+        right_portraits_raw = right_items[1:]
 
     left_slots: list[tuple[Image.Image, tuple[int, int]]] = []
-    for i, it in enumerate(left_portraits_raw[:7]):
+    l_count = max(len(left_portraits_raw), 1)
+    for i, it in enumerate(left_portraits_raw):
         card = _make_pro_card(
             it["image"],
             portrait_sz,
@@ -771,10 +803,13 @@ def render_verified_matchup_video(
             filter_name=visual_filter,
             is_emblem=False,
         )
-        left_slots.append((card, _compute_zigzag_coords("Left", i, card.width, card.height, width, height)))
+        left_slots.append(
+            (card, _compute_zigzag_coords("Left", i, l_count, card.width, card.height, width, height))
+        )
 
     right_slots: list[tuple[Image.Image, tuple[int, int]]] = []
-    for i, it in enumerate(right_portraits_raw[:7]):
+    r_count = max(len(right_portraits_raw), 1)
+    for i, it in enumerate(right_portraits_raw):
         card = _make_pro_card(
             it["image"],
             portrait_sz,
@@ -784,7 +819,9 @@ def render_verified_matchup_video(
             filter_name=visual_filter,
             is_emblem=False,
         )
-        right_slots.append((card, _compute_zigzag_coords("Right", i, card.width, card.height, width, height)))
+        right_slots.append(
+            (card, _compute_zigzag_coords("Right", i, r_count, card.width, card.height, width, height))
+        )
 
     blur_duration = max(int(2.2 * fps), 24)
     blur_start = int(total_frames * 0.42)
@@ -809,7 +846,12 @@ def render_verified_matchup_video(
         final_mp4 = tmp_path / "final.mp4"
 
         writer = imageio.get_writer(
-            str(silent_mp4), fps=fps, codec="libx264", quality=7, macro_block_size=None
+            str(silent_mp4),
+            fps=fps,
+            codec="libx264",
+            quality=7,
+            pixelformat="yuv420p",
+            macro_block_size=None,
         )
         prev_rgb: np.ndarray | None = None
         try:
@@ -878,7 +920,7 @@ def render_verified_matchup_video(
                         if rel_pos < 0.4
                         else 1.0 + 0.02 * math.sin(rel_pos * math.pi * 4)
                     )
-                    overlay = _render_callout_overlay(width, height, max(0.2, callout_scale))
+                    overlay = _render_callout_overlay(width, height, max(0.2, callout_scale), accent_rgb)
                     frame = Image.alpha_composite(blurred_bg, overlay)
 
                 cur_rgb = np.asarray(frame.convert("RGB"))
@@ -915,10 +957,11 @@ def render_verified_matchup_video(
         finally:
             writer.close()
 
-        audio_status = "No music file uploaded (silent MP4)"
+        used_count = len(left_items) + len(right_items)
+        audio_status = f"Silent MP4 ({used_count} selected unique images)"
         if custom_music_bytes:
             if progress_callback:
-                progress_callback(0.92, "Attaching uploaded music track...")
+                progress_callback(0.92, "Attaching & fading uploaded music track...")
             safe_ext = (
                 custom_music_ext
                 if custom_music_ext.startswith(".")
@@ -926,12 +969,18 @@ def render_verified_matchup_video(
             )
             audio_path = tmp_path / f"uploaded_music{safe_ext}"
             audio_path.write_bytes(custom_music_bytes)
-            if _mux_audio(silent_mp4, audio_path, final_mp4):
+            if _mux_audio(
+                silent_mp4,
+                audio_path,
+                final_mp4,
+                duration_sec=float(total_frames / fps),
+                volume=music_volume,
+            ):
                 out_bytes = final_mp4.read_bytes()
-                audio_status = f"Uploaded music attached ({safe_ext})"
+                audio_status = f"Music attached ({safe_ext}, vol {music_volume:.2f}x, faded) • {used_count} images"
             else:
                 out_bytes = silent_mp4.read_bytes()
-                audio_status = "Audio muxing failed; exported video without audio"
+                audio_status = f"Audio muxing failed; exported silent ({used_count} images)"
         else:
             out_bytes = silent_mp4.read_bytes()
 
@@ -950,11 +999,18 @@ def build_split_screen_short_mp4(
 ) -> tuple[bytes | None, str]:
     left_side, right_side, sport = parse_matchup_sides(side_label)
     items = [
-        {"label": fname, "side": "Left", "status": "Packaged", "image": img_b}
+        {
+            "label": fname,
+            "side": "Left",
+            "status": "Packaged",
+            "image": img_b,
+            "sig": _image_signature(img_b),
+            "selected": True,
+        }
         for fname, img_b in previews
         if img_b
     ]
-    unique_items = _dedupe_items(items, limit=16)
+    unique_items = _select_unique_items(items, limit=14)
     plan = {
         "topic": side_label,
         "left_side": left_side,
@@ -963,8 +1019,8 @@ def build_split_screen_short_mp4(
         "idea": f"9:16 split-screen short for {side_label}",
         "prompt": side_label,
         "items": unique_items,
-        "left_items": unique_items[:8],
-        "right_items": unique_items[8:16],
+        "left_items": unique_items[:7],
+        "right_items": unique_items[7:14],
     }
     return render_verified_matchup_video(
         plan=plan,

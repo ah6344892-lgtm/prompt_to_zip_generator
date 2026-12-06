@@ -3,8 +3,8 @@ import video_short_builder as vbuilder
 
 st.title("Topic-to-9:16 Video Studio")
 st.caption(
-    "Fetch fresh, non-repeating verified images (up to 8 Left + 8 Right) on every run, "
-    "edit/remove/replace any slot, and render a 9:16 Short with each image appearing once."
+    "Select 7 (or up to 8) images per side, check/uncheck individual slots, reorder or replace images, "
+    "and render a pro 9:16 Short with transitions, color filters, and faded uploaded music."
 )
 
 PRESET_TOPICS = [
@@ -24,20 +24,38 @@ if "video_music_note" not in st.session_state:
     st.session_state.video_music_note = ""
 if "editor_nonce" not in st.session_state:
     st.session_state.editor_nonce = 0
+if "topic_input" not in st.session_state:
+    st.session_state.topic_input = ""
+if "last_preset" not in st.session_state:
+    st.session_state.last_preset = "Custom Topic..."
 
 
 def _sync_sides(plan: dict):
     items = plan.get("items", [])
-    plan["left_items"] = [x for x in items if x.get("side") == "Left"][:8]
-    plan["right_items"] = [x for x in items if x.get("side") == "Right"][:8]
+    plan["left_items"] = [x for x in items if x.get("side") == "Left"]
+    plan["right_items"] = [x for x in items if x.get("side") == "Right"]
 
 
-p_col, t_col = st.columns([1.2, 2.3])
+p_col, t_col, n_col = st.columns([1.1, 2.0, 1.0])
 with p_col:
     chosen_preset = st.selectbox("Quick Preset", options=PRESET_TOPICS, index=0)
+    if chosen_preset != st.session_state.last_preset:
+        st.session_state.last_preset = chosen_preset
+        if chosen_preset != "Custom Topic...":
+            st.session_state.topic_input = chosen_preset
 with t_col:
-    default_topic = "" if chosen_preset == "Custom Topic..." else chosen_preset
-    topic = st.text_input("Matchup Topic", value=default_topic, placeholder="e.g., Europe vs South America")
+    topic = st.text_input(
+        "Matchup Topic",
+        key="topic_input",
+        placeholder="e.g., Europe vs South America",
+    )
+with n_col:
+    images_per_side = st.selectbox(
+        "Images Per Side",
+        options=[7, 8, 6, 5],
+        index=0,
+        format_func=lambda n: f"{n} / Side ({n*2} Max)",
+    )
 
 c1, c2, c3, c4 = st.columns(4)
 with c1:
@@ -53,21 +71,31 @@ with c3:
         index=0,
     )
 with c4:
-    show_labels = st.checkbox("Show Name Tags on Video", value=True)
+    accent_color = st.selectbox(
+        "Accent Trim",
+        options=["Gold", "Crimson", "Cobalt", "Emerald"],
+        index=0,
+    )
 
-music_file = st.file_uploader(
-    "Upload Background Music (MP3 / WAV / OGG / M4A)",
-    type=["mp3", "wav", "ogg", "m4a"],
-)
+m_col1, m_col2, m_col3 = st.columns([2.2, 1.0, 0.8])
+with m_col1:
+    music_file = st.file_uploader(
+        "Upload Background Music (MP3 / WAV / OGG / M4A)",
+        type=["mp3", "wav", "ogg", "m4a"],
+    )
+with m_col2:
+    music_volume = st.slider("Music Volume", min_value=0.2, max_value=1.3, value=0.85, step=0.05)
+with m_col3:
+    show_labels = st.checkbox("Name Tags", value=True)
 
-if st.button("1. Fetch Fresh Unique Images (8 Left + 8 Right)", type="primary"):
+if st.button("1. Fetch Fresh Unique Images", type="primary"):
     if not topic.strip():
         st.error("Please enter or select a topic first.")
     else:
-        with st.spinner("Fetching fresh, non-repeating verified images..."):
+        with st.spinner(f"Fetching fresh unique images ({images_per_side} per side)..."):
             st.session_state.video_plan = vbuilder.collect_sixteen_wiki_images(
                 topic=topic.strip(),
-                per_side=8,
+                per_side=int(images_per_side),
             )
             st.session_state.video_mp4 = None
             st.session_state.video_music_note = ""
@@ -76,20 +104,42 @@ if st.button("1. Fetch Fresh Unique Images (8 Left + 8 Right)", type="primary"):
 plan = st.session_state.video_plan
 if plan is not None:
     _sync_sides(plan)
+    items = plan.get("items", [])
+
     st.subheader("Idea & Prompt Plan")
     st.info(plan["idea"])
-    st.text_area("Generated Video Prompt", value=plan["prompt"], height=115)
+    st.text_area("Generated Video Prompt", value=plan["prompt"], height=105)
 
-    items = plan.get("items", [])
+    selected_total = sum(1 for x in items if x.get("selected", True))
     st.subheader(
-        f"Unique Verified Images ({len(items)} Total • {len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
+        f"Image Selection & Editor ({selected_total} Selected / {len(items)} Fetched • "
+        f"{len(plan['left_items'])} Left / {len(plan['right_items'])} Right)"
     )
 
-    f_col1, f_col2 = st.columns([1.2, 2.8])
+    bulk_c1, bulk_c2, f_col1, f_col2 = st.columns([0.9, 0.9, 1.0, 1.4])
+    with bulk_c1:
+        if st.button("Select All", use_container_width=True):
+            for it in items:
+                it["selected"] = True
+            st.session_state.video_mp4 = None
+            st.rerun()
+    with bulk_c2:
+        if st.button("Select First 7/Side", use_container_width=True):
+            l_seen = 0
+            r_seen = 0
+            for it in items:
+                if it.get("side") == "Left":
+                    it["selected"] = l_seen < int(images_per_side)
+                    l_seen += 1
+                else:
+                    it["selected"] = r_seen < int(images_per_side)
+                    r_seen += 1
+            st.session_state.video_mp4 = None
+            st.rerun()
     with f_col1:
-        side_filter = st.selectbox("Filter by Side", options=["All", "Left", "Right"], index=0)
+        side_filter = st.selectbox("Side Filter", options=["All", "Left", "Right"], index=0)
     with f_col2:
-        search_q = st.text_input("Filter by Name", placeholder="Filter slots by player/item name...")
+        search_q = st.text_input("Search Name", placeholder="Filter by name...")
 
     filtered_indexed: list[tuple[int, dict]] = []
     for orig_idx, it in enumerate(items):
@@ -102,10 +152,22 @@ if plan is not None:
     nonce = st.session_state.editor_nonce
     cols = st.columns(4)
     removed_idx: int | None = None
+    swapped_idx: int | None = None
+    move_pair: tuple[int, int] | None = None
 
     for disp_pos, (orig_idx, item) in enumerate(filtered_indexed):
         with cols[disp_pos % 4]:
             st.image(item["image"], caption=f"{item['label']} [{item['side']}]", use_container_width=True)
+
+            checked = st.checkbox(
+                "Use in Video",
+                value=bool(item.get("selected", True)),
+                key=f"sel_img_{nonce}_{orig_idx}",
+            )
+            if checked != bool(item.get("selected", True)):
+                item["selected"] = checked
+                st.session_state.video_mp4 = None
+
             st.caption(f"✅ {item['status']}")
 
             replacement = st.file_uploader(
@@ -118,13 +180,44 @@ if plan is not None:
                 raw_rep = replacement.getvalue()
                 item["image"] = raw_rep
                 item["sig"] = vbuilder._image_signature(raw_rep)
+                item["selected"] = True
                 item["status"] = f"Replaced ({replacement.name})"
                 st.session_state.video_mp4 = None
                 _sync_sides(plan)
                 st.rerun()
 
-            if st.button("Remove", key=f"remove_img_{nonce}_{orig_idx}", use_container_width=True):
-                removed_idx = orig_idx
+            m1, m2 = st.columns(2)
+            with m1:
+                if st.button("↑ Up", key=f"up_img_{nonce}_{orig_idx}", disabled=(orig_idx == 0), use_container_width=True):
+                    move_pair = (orig_idx, orig_idx - 1)
+            with m2:
+                if st.button("↓ Down", key=f"dn_img_{nonce}_{orig_idx}", disabled=(orig_idx >= len(items) - 1), use_container_width=True):
+                    move_pair = (orig_idx, orig_idx + 1)
+
+            b1, b2 = st.columns(2)
+            with b1:
+                target_side = "Right" if item.get("side") == "Left" else "Left"
+                if st.button(f"→ {target_side}", key=f"side_img_{nonce}_{orig_idx}", use_container_width=True):
+                    swapped_idx = orig_idx
+            with b2:
+                if st.button("Remove", key=f"remove_img_{nonce}_{orig_idx}", use_container_width=True):
+                    removed_idx = orig_idx
+
+    if move_pair is not None:
+        a, b = move_pair
+        items[a], items[b] = items[b], items[a]
+        st.session_state.video_mp4 = None
+        st.session_state.editor_nonce += 1
+        _sync_sides(plan)
+        st.rerun()
+
+    if swapped_idx is not None and 0 <= swapped_idx < len(items):
+        cur_s = items[swapped_idx].get("side", "Left")
+        items[swapped_idx]["side"] = "Right" if cur_s == "Left" else "Left"
+        st.session_state.video_mp4 = None
+        st.session_state.editor_nonce += 1
+        _sync_sides(plan)
+        st.rerun()
 
     if removed_idx is not None and 0 <= removed_idx < len(items):
         items.pop(removed_idx)
@@ -133,7 +226,7 @@ if plan is not None:
         _sync_sides(plan)
         st.rerun()
 
-    if st.button("2. Render Pro 9:16 Short (Each Image Once)", type="primary"):
+    if st.button("2. Render Pro 9:16 Short", type="primary"):
         prog = st.progress(0.0, text="Rendering 9:16 MP4...")
         m_bytes = music_file.getvalue() if music_file else None
         m_ext = (
@@ -145,7 +238,10 @@ if plan is not None:
             plan=plan,
             transition_style=transition_style,
             visual_filter=visual_filter,
+            accent_color=accent_color,
             show_labels=bool(show_labels),
+            images_per_side=int(images_per_side),
+            music_volume=float(music_volume),
             duration_sec=int(duration_sec),
             fps=24,
             custom_music_bytes=m_bytes,
@@ -156,7 +252,7 @@ if plan is not None:
         if mp4_out:
             st.session_state.video_mp4 = mp4_out
             st.session_state.video_music_note = m_note
-            st.success("9:16 Pro MP4 rendered with unique images.")
+            st.success("9:16 Pro MP4 rendered successfully.")
         else:
             st.warning(m_note)
 
@@ -165,19 +261,19 @@ if st.session_state.video_mp4:
     if st.session_state.video_music_note:
         st.caption(f"🎵 {st.session_state.video_music_note}")
 
-    _, vid_col, info_col, _ = st.columns([1.4, 1.1, 1.5, 1.4])
+    _, vid_col, info_col, _ = st.columns([1.5, 1.0, 1.5, 1.5])
     with vid_col:
-        st.video(st.session_state.video_mp4)
+        st.video(st.session_state.video_mp4, width=260, loop=False)
     with info_col:
         st.markdown("**9:16 Pro Split-Screen Short (1080×1920)**")
-        st.write("• **Uniqueness:** Each image appears once only")
-        st.write(f"• **Filter:** {visual_filter}")
+        st.write(f"• **Images / Side:** {images_per_side}")
+        st.write(f"• **Filter & Trim:** {visual_filter} • {accent_color}")
         st.write(f"• **Transition:** {transition_style}")
         st.write(f"• **Duration:** {duration_sec}s")
         st.download_button(
             label="Download 9:16 Short (.mp4)",
             data=st.session_state.video_mp4,
-            file_name="matchup_unique_short_9x16.mp4",
+            file_name="matchup_pro_short_9x16.mp4",
             mime="video/mp4",
             type="primary",
         )
